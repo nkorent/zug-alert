@@ -60,6 +60,37 @@ return function(ns, t)
     t.eq(DB.cleanText("", "Six"), "SIX!", "cleanText fills empty text")
     t.eq(DB.cleanText("GO!", "Six"), "GO!", "cleanText keeps real text")
 
+    -- font, outline and screen flash
+    t.eq(DB.defaults().font, "auto", "default font follows the look")
+    t.eq(DB.defaults().outline, "auto", "default outline follows the look")
+    t.eq(DB.defaults().flash, false, "screen flash is off by default")
+    s = DB.sanitize({ font = "skurri", outline = "thin", flash = true, color = { 0.2, 0.4, 0.6 } }, cs())
+    t.eq(s.font, "skurri", "valid font kept")
+    t.eq(s.outline, "thin", "valid outline kept")
+    t.eq(s.flash, true, "flash kept")
+    t.eq(s.color, { 0.2, 0.4, 0.6 }, "free colour kept")
+    s = DB.sanitize({ font = "comic", outline = 3, flash = "yes" }, cs())
+    t.eq(s.font, "auto", "unknown font repaired")
+    t.eq(s.outline, "auto", "bad outline repaired")
+    t.eq(s.flash, false, "bad flash repaired")
+    t.eq(#DB.FONTS, 5, "five font choices")
+
+    -- "Reset look" puts appearance back, leaves everything else alone
+    s = DB.sanitize({ look = "banner", fontSize = 70, font = "skurri", outline = "thin", flash = true,
+        color = { 0, 1, 0 }, scale = 2, animation = "none", showIcon = true, border = "gold", bgAlpha = 0.2,
+        duration = 4, sound = { kind = "none" }, pos = { "TOP", "TOP", 5, -5 }, combatOnly = false }, cs())
+    s.skills[1].on = false
+    DB.resetLook(s)
+    local d = DB.defaults()
+    for _, key in ipairs({ "look", "fontSize", "font", "outline", "flash", "color", "scale", "animation", "showIcon", "border", "bgAlpha" }) do
+        t.eq(s[key], d[key], "resetLook restores " .. key)
+    end
+    t.eq(s.duration, 4, "resetLook keeps duration")
+    t.eq(s.sound, { kind = "none" }, "resetLook keeps sound")
+    t.eq(s.pos, { "TOP", "TOP", 5, -5 }, "resetLook keeps position")
+    t.eq(s.combatOnly, false, "resetLook keeps general switches")
+    t.eq(s.skills[1].on, false, "resetLook keeps skills")
+
     -- sanitize does not alias the class defaults
     local defaults = cs()
     s = DB.sanitize(nil, defaults)

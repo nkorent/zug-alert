@@ -211,6 +211,20 @@ return function(t)
                 runTimers()
             end
         end
+        for _, font in ipairs(ns.DB.FONTS) do
+            for _, outline in ipairs(ns.DB.OUTLINES) do
+                ns.db.font, ns.db.outline, ns.db.flash = font, outline, true
+                ns.SettingsChanged()
+                ns.Alert.Test()
+                runTimers()
+            end
+        end
+        ns.db.font, ns.db.look = "skurri", "plain"
+        ns.SettingsChanged()
+        ns.Alert.Test()
+        t.eq(lastFont, "Fonts\\SKURRI.TTF", "chosen font is used")
+        ns.db.font, ns.db.outline, ns.db.flash = "auto", "auto", false
+        ns.SettingsChanged()
         ns.Options.Open("look")
         ns.Options.Open("sound")
     end)

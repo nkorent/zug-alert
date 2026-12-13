@@ -23,6 +23,19 @@ local BORDERS = {
     { value = "dialog", text = L["Dialog"] },
     { value = "gold", text = L["Gold"] },
 }
+local FONTS = {
+    { value = "auto", text = L["Automatic (matches the look)"] },
+    { value = "friz", text = "Friz Quadrata" },
+    { value = "morpheus", text = "Morpheus" },
+    { value = "skurri", text = "Skurri" },
+    { value = "arial", text = "Arial Narrow" },
+}
+local OUTLINES = {
+    { value = "auto", text = L["Automatic (matches the look)"] },
+    { value = "none", text = L["No outline"] },
+    { value = "thin", text = L["Thin outline"] },
+    { value = "thick", text = L["Thick outline"] },
+}
 local PALETTE = {
     { 1, 0.1, 0.1 }, { 1, 0.5, 0 }, { 1, 0.82, 0 }, { 1, 1, 1 },
     { 0.3, 1, 0.3 }, { 0.25, 0.78, 0.92 }, { 0.64, 0.21, 0.93 }, { 1, 0.41, 0.71 },
@@ -92,25 +105,40 @@ ns.Options.RegisterTab("look", L["Look"], function(parent)
     scale:SetPoint("TOPLEFT", 0, -190)
 
     local color = W.Swatches(parent, L["Colour"], PALETTE, Get("color"), Set("color"))
-    color:SetPoint("TOPLEFT", 0, -242)
+    color:SetPoint("TOPLEFT", 0, -280)
 
-    local icon = W.Checkbox(parent, L["Show the skill icon"], Get("showIcon"), Set("showIcon"))
-    icon:SetPoint("TOPLEFT", 290, -96)
+    local font = W.Dropdown(parent, L["Font"], 240, FONTS, Get("font"), Set("font"))
+    font:SetPoint("TOPLEFT", 290, -88)
+
+    local outline = W.Dropdown(parent, L["Outline"], 240, OUTLINES, Get("outline"), Set("outline"))
+    outline:SetPoint("TOPLEFT", 290, -134)
 
     local border = W.Dropdown(parent, L["Banner border"], 240, BORDERS, Get("border"), Set("border"))
-    border:SetPoint("TOPLEFT", 290, -138)
+    border:SetPoint("TOPLEFT", 290, -180)
 
     local alpha = W.Slider(parent, L["Banner background"], 0, 1, 0.05, Get("bgAlpha"), Set("bgAlpha"),
         function(v) return ("%d%%"):format(v * 100 + 0.5) end)
-    alpha:SetPoint("TOPLEFT", 290, -190)
+    alpha:SetPoint("TOPLEFT", 290, -228)
 
-    local note = W.Label(parent, L["Border and background apply to the Banner look."], "GameFontDisableSmall")
-    note:SetPoint("TOPLEFT", 290, -236)
+    local icon = W.Checkbox(parent, L["Show the skill icon"], Get("showIcon"), Set("showIcon"))
+    icon:SetPoint("TOPLEFT", 0, -336)
 
+    local flash = W.Checkbox(parent, L["Flash the screen edges red"], Get("flash"), Set("flash"))
+    flash:SetPoint("TOPLEFT", 290, -336)
+
+    local refreshAll
     local reset = W.Button(parent, L["Reset position"], 130, function() ns.Alert.ResetPosition() end)
     reset:SetPoint("BOTTOMLEFT", 0, 4)
+    local resetLook = W.Button(parent, L["Reset look to default"], 170, function()
+        W.Confirm(L["Put the alert's look back to the defaults? Skills, sound and position stay as they are."], function()
+            ns.DB.resetLook(ns.db)
+            ns.SettingsChanged()
+            refreshAll()
+        end)
+    end)
+    resetLook:SetPoint("BOTTOMRIGHT", 0, 4)
 
-    return function()
+    refreshAll = function()
         cards:Refresh()
         animation:Refresh()
         size:Refresh()
@@ -119,5 +147,9 @@ ns.Options.RegisterTab("look", L["Look"], function(parent)
         icon:Refresh()
         border:Refresh()
         alpha:Refresh()
+        font:Refresh()
+        outline:Refresh()
+        flash:Refresh()
     end
+    return refreshAll
 end)

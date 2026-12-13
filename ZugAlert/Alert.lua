@@ -14,6 +14,13 @@ local function DefaultFont()
 end
 local FONT_BLIZZARD = "Fonts\\MORPHEUS.TTF"
 local NON_LATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
+local FONT_FILES = {
+    friz = "Fonts\\FRIZQT__.TTF",
+    morpheus = "Fonts\\MORPHEUS.TTF",
+    skurri = "Fonts\\SKURRI.TTF",
+    arial = "Fonts\\ARIALN.TTF",
+}
+local OUTLINE_FLAGS = { none = "", thin = "OUTLINE", thick = "THICKOUTLINE" }
 local DEFAULT_RED = { 1, 0.1, 0.1 }
 local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.65, 0.65, 0.65 }
@@ -125,6 +132,11 @@ function View:Layout()
     else
         self.text:SetShadowOffset(0, 0)
     end
+    -- The user's own font and outline win over what the look would pick.
+    font = FONT_FILES[self:Setting("font")] or font
+    flags = OUTLINE_FLAGS[self:Setting("outline")] or flags
+    self.text:SetFont(base, size, flags)
+    if font ~= base then self.text:SetFont(font, size, flags) end
     if self.dimmed then color = GREY end
     self.text:SetTextColor(color[1], color[2], color[3])
 
@@ -276,10 +288,36 @@ function Alert.Init()
     ns.On("SETTINGS_CHANGED", Alert.Restyle)
 end
 
+-- A short red pulse around the screen edges (the game's low-health vignette).
+local flash
+local function Flash()
+    if not ns.db.flash then return end
+    if not flash then
+        flash = CreateFrame("Frame", nil, UIParent)
+        flash:SetAllPoints()
+        flash:SetFrameStrata("BACKGROUND")
+        local tex = flash:CreateTexture(nil, "BACKGROUND")
+        tex:SetAllPoints()
+        tex:SetTexture("Interface\\FullScreenTextures\\LowHealth")
+        tex:SetBlendMode("ADD")
+        flash.fade = flash:CreateAnimationGroup()
+        local out = flash.fade:CreateAnimation("Alpha")
+        out:SetFromAlpha(1)
+        out:SetToAlpha(0)
+        out:SetDuration(0.6)
+        out:SetSmoothing("OUT")
+        flash.fade:SetScript("OnFinished", function() flash:Hide() end)
+    end
+    flash:Show()
+    flash.fade:Stop()
+    flash.fade:Play()
+end
+
 function Alert.Start(entry, spellId, dimmed)
     current = { entry.text, spellId, dimmed }
     if moving or testing then return end
     main:Show(entry.text, spellId, dimmed)
+    if not dimmed then Flash() end
 end
 
 function Alert.Stop()
@@ -305,6 +343,7 @@ function Alert.Test(withSound)
     testToken = testToken + 1
     local token = testToken
     main:Show(text, spellId, false)
+    Flash()
     if withSound ~= false then ns.Sound.play() end
     C_Timer.After(ns.db.duration, function()
         if token ~= testToken then return end

@@ -10,7 +10,7 @@ ns.Options = Options
 local W = {}
 Options.widgets = W
 
-local WIDTH, HEIGHT = 580, 560
+local WIDTH, HEIGHT = 580, 600
 local ACCENT = { 1, 0.82, 0 }
 
 ----------------------------------------------------------------------------
@@ -322,8 +322,35 @@ function W.Swatches(parent, label, palette, get, set)
         end)
         holder.buttons[i] = b
     end
+    -- "Custom" opens the game's colour picker, when this client has one.
+    if ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow then
+        local custom = W.Button(holder, L["Custom..."], 80, function()
+            local c = get()
+            local before = { c[1], c[2], c[3] }
+            ColorPickerFrame:SetupColorPickerAndShow({
+                r = c[1], g = c[2], b = c[3], hasOpacity = false,
+                swatchFunc = function()
+                    local r, g, b = ColorPickerFrame:GetColorRGB()
+                    set({ r, g, b })
+                    holder:Refresh()
+                end,
+                cancelFunc = function()
+                    set(before)
+                    holder:Refresh()
+                end,
+            })
+        end)
+        custom:SetPoint("BOTTOMLEFT", #palette * 26 + 6, 0)
+        holder:SetWidth(#palette * 26 + 90)
+        holder.sample = CreateFrame("Frame", nil, holder)
+        holder.sample:SetSize(22, 22)
+        holder.sample:SetPoint("LEFT", custom, "RIGHT", 6, 0)
+        holder.sample.fill = Fill(holder.sample, 1, 1, 1, 1)
+        Outline(holder.sample, 0, 0, 0, 1)
+    end
     function holder:Refresh()
         local current = get()
+        if self.sample then self.sample.fill:SetColorTexture(current[1], current[2], current[3], 1) end
         for i, color in ipairs(palette) do
             local on = math.abs(color[1] - current[1]) < 0.01 and math.abs(color[2] - current[2]) < 0.01
                 and math.abs(color[3] - current[3]) < 0.01

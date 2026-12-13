@@ -14,7 +14,9 @@ works the same way for any skill that is only usable under a condition.
 - One shout per window: regaining rage during an execute phase does not shout again.
 - Race and gender voices taken from the game's own sound files, rotating at random.
 - Four looks (plain text, Blizzard, banner with border, icon + text), three animations.
-- Drag the alert anywhere; scale, size and colour are adjustable.
+- Drag the alert anywhere; scale, size, font, outline and colour (any colour) are adjustable.
+- Optional red flash around the screen edges when an alert fires.
+- "Reset look to default" restores the appearance without touching skills, sound or position.
 - Per-class default skills; add any skill from your spellbook, reorder, remove, reset.
 - A first-run tour that shows the alert, then walks you through the setup.
 

@@ -9,11 +9,18 @@ local LOOKS = { plain = true, blizzard = true, banner = true, icon = true }
 local ANIMATIONS = { slam = true, fade = true, none = true }
 local BORDERS = { none = true, tooltip = true, dialog = true, gold = true }
 local CHANNELS = { Master = true, SFX = true, Dialog = true }
+local FONTS = { auto = true, friz = true, morpheus = true, skurri = true, arial = true }
+local OUTLINES = { auto = true, none = true, thin = true, thick = true }
 
 DB.LOOKS = { "plain", "blizzard", "banner", "icon" }
 DB.ANIMATIONS = { "slam", "fade", "none" }
 DB.BORDERS = { "none", "tooltip", "dialog", "gold" }
 DB.CHANNELS = { "Master", "SFX", "Dialog" }
+DB.FONTS = { "auto", "friz", "morpheus", "skurri", "arial" }
+DB.OUTLINES = { "auto", "none", "thin", "thick" }
+-- The settings that make up the alert's appearance ("Reset look" restores these).
+DB.LOOK_KEYS = { "look", "animation", "fontSize", "font", "outline", "color", "showIcon", "border",
+    "bgAlpha", "scale", "flash" }
 
 function DB.defaults()
     return {
@@ -26,6 +33,9 @@ function DB.defaults()
         look = "plain",
         animation = "slam",
         fontSize = 44,
+        font = "auto",
+        outline = "auto",
+        flash = false,
         color = { 1, 0.1, 0.1 },
         showIcon = false,
         border = "none",
@@ -113,7 +123,7 @@ function DB.sanitize(saved, classSkills)
     local d = DB.defaults()
     if type(saved) ~= "table" then saved = {} end
 
-    for _, key in ipairs({ "enabled", "combatOnly", "warnNoPower", "showIcon", "tourDone" }) do
+    for _, key in ipairs({ "enabled", "combatOnly", "warnNoPower", "showIcon", "tourDone", "flash" }) do
         if type(saved[key]) == "boolean" then d[key] = saved[key] end
     end
     if inRange(saved.duration, 1, 10) then d.duration = saved.duration end
@@ -124,6 +134,8 @@ function DB.sanitize(saved, classSkills)
     if ANIMATIONS[saved.animation] then d.animation = saved.animation end
     if BORDERS[saved.border] then d.border = saved.border end
     if CHANNELS[saved.channel] then d.channel = saved.channel end
+    if FONTS[saved.font] then d.font = saved.font end
+    if OUTLINES[saved.outline] then d.outline = saved.outline end
 
     local c = saved.color
     if type(c) == "table" and inRange(c[1], 0, 1) and inRange(c[2], 0, 1) and inRange(c[3], 0, 1) then
@@ -182,4 +194,11 @@ function DB.copyFrom(source, classSkills)
     local out = DB.sanitize(type(source) == "table" and copy(source) or nil, classSkills)
     DB.resetSkills(out, classSkills)
     return out
+end
+
+-- Puts the alert's appearance back to the defaults; skills, sound, position and
+-- the general switches are left alone.
+function DB.resetLook(settings)
+    local d = DB.defaults()
+    for _, key in ipairs(DB.LOOK_KEYS) do settings[key] = copy(d[key]) end
 end
