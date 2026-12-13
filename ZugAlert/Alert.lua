@@ -1,0 +1,359 @@
+-- The on-screen alert: one frame, four looks, three animations, drag to move.
+-- The same building code makes the real alert and the small previews in the
+-- settings window, so a preview always shows what you get.
+local ADDON, ns = ...
+local L = ns.L
+
+local Alert = {}
+ns.Alert = Alert
+
+local FONT_DEFAULT = "Fonts\\FRIZQT__.TTF"
+local FONT_BLIZZARD = "Fonts\\MORPHEUS.TTF"
+local DEFAULT_RED = { 1, 0.1, 0.1 }
+local GOLD = { 1, 0.82, 0 }
+local GREY = { 0.65, 0.65, 0.65 }
+local BORDERS = {
+    tooltip = { edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border", edgeSize = 16 },
+    dialog = { edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 32 },
+    gold = { edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Gold-Border", edgeSize = 32 },
+}
+
+local View = {}
+View.__index = View
+
+-- parent: frame to live in. overrides: settings forced for this view (previews).
+local function NewView(parent, overrides)
+    local self = setmetatable({ overrides = overrides or {} }, View)
+
+    local outer = CreateFrame("Frame", nil, parent)
+    outer:SetSize(300, 60)
+    outer:Hide()
+    self.frame = outer
+
+    -- Everything visible sits in `inner`, so the pulse (on inner) and the
+    -- slam-in (on outer) never animate the same object.
+    local inner = CreateFrame("Frame", nil, outer)
+    inner:SetAllPoints()
+    self.inner = inner
+
+    self.bg = inner:CreateTexture(nil, "BACKGROUND")
+    self.bg:SetAllPoints()
+    self.bg:Hide()
+
+    if BackdropTemplateMixin then
+        self.border = CreateFrame("Frame", nil, inner, "BackdropTemplate")
+        self.border:SetPoint("TOPLEFT", -6, 6)
+        self.border:SetPoint("BOTTOMRIGHT", 6, -6)
+        self.border:Hide()
+    end
+
+    self.icon = inner:CreateTexture(nil, "ARTWORK")
+    self.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    self.icon:Hide()
+
+    self.text = inner:CreateFontString(nil, "OVERLAY")
+    self.text:SetFont(FONT_DEFAULT, 44, "THICKOUTLINE")
+
+    local slam = outer:CreateAnimationGroup()
+    local grow = slam:CreateAnimation("Scale")
+    grow:SetScaleFrom(2.2, 2.2)
+    grow:SetScaleTo(1, 1)
+    grow:SetDuration(0.18)
+    grow:SetSmoothing("OUT")
+    local slamFade = slam:CreateAnimation("Alpha")
+    slamFade:SetFromAlpha(0)
+    slamFade:SetToAlpha(1)
+    slamFade:SetDuration(0.12)
+    self.slam = slam
+
+    local fade = outer:CreateAnimationGroup()
+    local fadeIn = fade:CreateAnimation("Alpha")
+    fadeIn:SetFromAlpha(0)
+    fadeIn:SetToAlpha(1)
+    fadeIn:SetDuration(0.25)
+    self.fade = fade
+
+    local pulse = inner:CreateAnimationGroup()
+    pulse:SetLooping("BOUNCE")
+    local dim = pulse:CreateAnimation("Alpha")
+    dim:SetFromAlpha(1)
+    dim:SetToAlpha(0.55)
+    dim:SetDuration(0.45)
+    dim:SetSmoothing("IN_OUT")
+    self.pulse = pulse
+
+    return self
+end
+
+function View:Setting(key)
+    local v = self.overrides[key]
+    if v ~= nil then return v end
+    return ns.db[key]
+end
+
+local function SameColor(a, b)
+    return a[1] == b[1] and a[2] == b[2] and a[3] == b[3]
+end
+
+-- Applies look, font, colours and layout for the current text and icon.
+function View:Layout()
+    local look = self:Setting("look")
+    local size = self:Setting("fontSize")
+    local color = self:Setting("color")
+
+    local font, flags = FONT_DEFAULT, "THICKOUTLINE"
+    if look == "blizzard" then
+        font, flags = FONT_BLIZZARD, "OUTLINE"
+        if SameColor(color, DEFAULT_RED) then color = GOLD end
+    elseif look == "banner" then
+        flags = "OUTLINE"
+    end
+    -- Set the always-present font first: if the special one is missing in this
+    -- client, the second call fails and the default stays, at the right size.
+    self.text:SetFont(FONT_DEFAULT, size, flags)
+    if font ~= FONT_DEFAULT then self.text:SetFont(font, size, flags) end
+    if look == "blizzard" then
+        self.text:SetShadowColor(0, 0, 0, 1)
+        self.text:SetShadowOffset(2, -2)
+    else
+        self.text:SetShadowOffset(0, 0)
+    end
+    if self.dimmed then color = GREY end
+    self.text:SetTextColor(color[1], color[2], color[3])
+
+    local showIcon = (look == "icon" or self:Setting("showIcon")) and self.iconTexture ~= nil
+    local pad = look == "banner" and size * 0.5 or 0
+    local iconSize = size * 1.1
+    local textWidth = self.text:GetStringWidth() or 0
+    local width = textWidth + pad * 2 + (showIcon and (iconSize + 10) or 0)
+    local height = math.max(size, showIcon and iconSize or 0) + pad
+
+    self.frame:SetSize(math.max(width, 40), math.max(height, 20))
+    self.text:ClearAllPoints()
+    self.icon:ClearAllPoints()
+    if showIcon then
+        self.icon:SetTexture(self.iconTexture)
+        self.icon:SetSize(iconSize, iconSize)
+        self.icon:SetPoint("LEFT", self.inner, "LEFT", pad, 0)
+        self.text:SetPoint("LEFT", self.icon, "RIGHT", 10, 0)
+        self.icon:Show()
+    else
+        self.text:SetPoint("CENTER")
+        self.icon:Hide()
+    end
+
+    if look == "banner" then
+        self.bg:SetColorTexture(0, 0, 0, self:Setting("bgAlpha"))
+        self.bg:Show()
+    else
+        self.bg:Hide()
+    end
+    if self.border then
+        local border = look == "banner" and BORDERS[self:Setting("border")]
+        if border then
+            self.border:SetBackdrop({ edgeFile = border.edgeFile, edgeSize = border.edgeSize })
+            self.border:Show()
+        else
+            self.border:Hide()
+        end
+    end
+end
+
+function View:StopAnimations()
+    self.slam:Stop()
+    self.fade:Stop()
+    self.pulse:Stop()
+    self.inner:SetAlpha(1)
+end
+
+-- animate = false shows it still (used while moving and in look cards).
+function View:Show(text, spellId, dimmed, animate)
+    self.dimmed = dimmed and true or false
+    self.iconTexture = spellId and ns.plain(C_Spell.GetSpellTexture(spellId)) or nil
+    self.text:SetText(text)
+    self:Layout()
+    self:StopAnimations()
+    self.frame:SetAlpha(self.dimmed and 0.5 or 1)
+    self.frame:Show()
+    if animate == false then return end
+
+    local animation = self:Setting("animation")
+    if self.dimmed then
+        if animation ~= "none" then self.fade:Play() end
+    elseif animation == "slam" then
+        self.slam:Play()
+        self.pulse:Play()
+    elseif animation == "fade" then
+        self.fade:Play()
+    end
+end
+
+function View:Hide()
+    self:StopAnimations()
+    self.frame:Hide()
+end
+
+function View:Restyle()
+    if self.frame:IsShown() then self:Layout() end
+end
+
+----------------------------------------------------------------------------
+-- The real alert
+----------------------------------------------------------------------------
+
+local main
+local moving = false
+local testing = false
+local current   -- { text, spellId, dimmed } of the alert the tracker wants shown
+
+-- A skill to show in tests, previews and move mode.
+function Alert.Sample()
+    for _, item in ipairs(ns.Tracker.list) do
+        if item.on then return item.entry.text, item.id end
+    end
+    local first = ns.Tracker.list[1]
+    if first then return first.entry.text, first.id end
+    return L["ZUG ZUG!"], nil
+end
+
+local function ApplyPosition()
+    local p = ns.db.pos
+    main.frame:ClearAllPoints()
+    main.frame:SetPoint(p[1], UIParent, p[2], p[3], p[4])
+    main.frame:SetScale(ns.db.scale)
+end
+
+local function OnScreen()
+    local x, y = main.frame:GetCenter()
+    if not x or not y then return false end
+    local scale = main.frame:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    x, y = x * scale, y * scale
+    return x >= 0 and x <= UIParent:GetWidth() and y >= 0 and y <= UIParent:GetHeight()
+end
+
+function Alert.ResetPosition()
+    ns.db.pos = ns.DB.defaults().pos
+    ApplyPosition()
+end
+
+function Alert.Init()
+    main = NewView(UIParent)
+    local f = main.frame
+    f:SetFrameStrata("HIGH")
+    f:SetMovable(true)
+    f:SetClampedToScreen(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) if moving then self:StartMoving() end end)
+    f:SetScript("OnDragStop", function(self)
+        self:StopMovingOrSizing()
+        local point, _, relPoint, x, y = self:GetPoint(1)
+        if point then ns.db.pos = { point, relPoint, x, y } end
+    end)
+
+    main.moveBg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
+    main.moveBg:SetPoint("TOPLEFT", -12, 12)
+    main.moveBg:SetPoint("BOTTOMRIGHT", 12, -12)
+    main.moveBg:SetColorTexture(0, 0, 0, 0.6)
+    main.moveBg:Hide()
+    main.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    main.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -14)
+    main.moveHint:SetText(L["Drag to move"])
+    main.moveHint:Hide()
+
+    ApplyPosition()
+    -- A saved spot can end up off screen after a resolution change.
+    main.frame:Show()
+    if not OnScreen() then Alert.ResetPosition() end
+    main.frame:Hide()
+
+    ns.On("SETTINGS_CHANGED", Alert.Restyle)
+end
+
+function Alert.Start(entry, spellId, dimmed)
+    current = { entry.text, spellId, dimmed }
+    if moving or testing then return end
+    main:Show(entry.text, spellId, dimmed)
+end
+
+function Alert.Stop()
+    current = nil
+    if moving or testing then return end
+    main:Hide()
+end
+
+-- Puts back whatever the tracker wants after a test or move ends.
+local function Resume()
+    if current then
+        main:Show(current[1], current[2], current[3], false)
+    else
+        main:Hide()
+    end
+end
+
+local testToken = 0
+function Alert.Test(withSound)
+    if moving then return end
+    local text, spellId = Alert.Sample()
+    testing = true
+    testToken = testToken + 1
+    local token = testToken
+    main:Show(text, spellId, false)
+    if withSound ~= false then ns.Sound.play() end
+    C_Timer.After(ns.db.duration, function()
+        if token ~= testToken then return end
+        testing = false
+        if not moving then Resume() end
+    end)
+end
+
+function Alert.IsMoving()
+    return moving
+end
+
+function Alert.SetMoving(on)
+    on = on and true or false
+    if on == moving then return end
+    moving = on
+    testing = false
+    testToken = testToken + 1
+    main.frame:EnableMouse(on)
+    main.moveBg:SetShown(on)
+    main.moveHint:SetShown(on)
+    if on then
+        local text, spellId = Alert.Sample()
+        main:Show(text, spellId, false, false)
+    else
+        Resume()
+    end
+    ns.Fire("MOVE_MODE", on)
+end
+
+function Alert.Restyle()
+    if not main then return end
+    main.frame:SetScale(ns.db.scale)
+    if moving then
+        local text, spellId = Alert.Sample()
+        main:Show(text, spellId, false, false)
+    else
+        main:Restyle()
+    end
+end
+
+-- A still copy of the alert inside `parent`, for settings and tour previews.
+-- `overrides` forces settings for this copy, e.g. { look = "banner" }.
+function Alert.Attach(parent, overrides)
+    local view = NewView(parent, overrides)
+    view.frame:SetPoint("CENTER")
+    local preview = {}
+    function preview:Show(animate)
+        local text, spellId = Alert.Sample()
+        view:Show(text, spellId, false, animate == true)
+    end
+    function preview:Restyle()
+        self:Show(false)
+    end
+    function preview:SetScale(scale)
+        view.frame:SetScale(scale)
+    end
+    return preview
+end

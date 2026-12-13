@@ -170,3 +170,10 @@ function DB.moveSkill(settings, key, delta)
     if j < 1 or j > #settings.skills then return end
     settings.skills[i], settings.skills[j] = settings.skills[j], settings.skills[i]
 end
+
+-- Settings of another character, with this character's class skills.
+function DB.copyFrom(source, classSkills)
+    local out = DB.sanitize(type(source) == "table" and copy(source) or nil, classSkills)
+    DB.resetSkills(out, classSkills)
+    return out
+end

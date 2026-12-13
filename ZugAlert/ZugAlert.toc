@@ -4,6 +4,8 @@
 ## Version: 0.1.0
 ## SavedVariables: ZugAlertDB
 ## SavedVariablesPerCharacter: ZugAlertCharDB
+## IconTexture: Interface\Icons\Ability_Warrior_WarCry
+## AddonCompartmentFunc: ZugAlert_OnCompartmentClick
 
 DB.lua
 Engine.lua
@@ -11,3 +13,6 @@ Data/Voices.lua
 Sound.lua
 Data/Spells.lua
 Tracker.lua
+Core.lua
+Alert.lua
+Diag.lua

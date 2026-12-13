@@ -79,4 +79,16 @@ return function(ns, t)
     t.eq(#s.skills, 1, "remove")
     DB.resetSkills(s, cs())
     t.eq(s.skills, cs(), "reset discards custom entries")
+
+    -- copying another character's settings keeps the look, takes this class's skills
+    local source = DB.sanitize({ look = "banner", fontSize = 70, sound = { kind = "none" }, tourDone = true,
+        skills = { { id = 1495, name = "Mongoose Bite", text = "BITE!", on = true } } }, {})
+    local copied = DB.copyFrom(source, cs())
+    t.eq(copied.look, "banner", "copyFrom keeps look")
+    t.eq(copied.fontSize, 70, "copyFrom keeps font size")
+    t.eq(copied.sound, { kind = "none" }, "copyFrom keeps sound")
+    t.eq(copied.skills, cs(), "copyFrom uses the current class's skills")
+    copied.color[1] = 0
+    t.eq(source.color[1], 1, "copyFrom does not alias the source")
+    t.eq(DB.copyFrom("garbage", cs()).look, "plain", "copyFrom repairs a damaged source")
 end

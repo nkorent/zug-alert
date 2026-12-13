@@ -46,3 +46,142 @@ function Tracker.build(skills, classDefaults, api)
     end
     return out
 end
+
+----------------------------------------------------------------------------
+-- Game glue below: nothing here runs under the test runner.
+----------------------------------------------------------------------------
+
+local POLL = 0.1
+
+Tracker.list = {}
+local byId, byName = {}, {}
+local signature
+local shownId, shownStart
+
+local api = {
+    nameOf = function(id)
+        return ns.plain(C_Spell.GetSpellName(id))
+    end,
+    knownIdByName = function(name)
+        local info = ns.plain(C_Spell.GetSpellInfo(name))
+        local id = info and ns.plain(info.spellID)
+        if not id then return nil end
+        if ns.plain(IsPlayerSpell(id)) or ns.plain(C_SpellBook.IsSpellKnown(id)) then return id end
+        return nil
+    end,
+    isKnown = function(id)
+        return (ns.plain(IsPlayerSpell(id)) or ns.plain(C_SpellBook.IsSpellKnown(id))) and true or false
+    end,
+}
+Tracker.api = api
+
+-- Rebuilds the engine's skill list, but only when it actually changed, because
+-- replacing the list clears the engine's state.
+function Tracker.rebuild()
+    local list = Tracker.build(ns.db.skills, ns.Spells.forClass(ns.class), api)
+    local parts = {}
+    for i, item in ipairs(list) do
+        parts[i] = item.id .. (item.on and "+" or "-")
+    end
+    local sig = table.concat(parts, ",")
+    Tracker.list = list
+    byId, byName = {}, {}
+    for _, item in ipairs(list) do
+        byId[item.id] = item
+        local name = api.nameOf(item.id)
+        if name then byName[name] = item end
+    end
+    if sig ~= signature then
+        signature = sig
+        ns.engine:setSkills(list)
+        ns.engine:setCombat(GetTime(), ns.plain(UnitAffectingCombat("player")) and true or false)
+    end
+end
+
+-- The settings entry behind a resolved spell id (for the alert text and icon).
+function Tracker.item(id)
+    return byId[id]
+end
+
+local function Sample(now)
+    local overlay = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
+    local diag = ns.Diag and ns.Diag.active
+    for _, item in ipairs(Tracker.list) do
+        local usable, noPower = C_Spell.IsSpellUsable(item.id)
+        usable, noPower = ns.plain(usable), ns.plain(noPower)
+        local glow = overlay and ns.plain(overlay(item.id)) or nil
+        ns.engine:sample(now, item.id, usable, noPower, glow)
+        if diag then ns.Diag.sample(item, usable, noPower, glow) end
+    end
+end
+
+local function Display(now)
+    local view = ns.engine:view(now)
+    local events = ns.engine:drain()
+    if ns.Diag and ns.Diag.active then ns.Diag.events(events) end
+
+    if view then
+        if view.id ~= shownId or view.startedAt ~= shownStart then
+            shownId, shownStart = view.id, view.startedAt
+            local item = byId[view.id]
+            ns.Alert.Start(item.entry, view.id, view.dimmed)
+            for _, ev in ipairs(events) do
+                if ev.type == "start" and ev.id == view.id and ev.sound then
+                    ns.Sound.play(item.entry.sound)
+                    break
+                end
+            end
+        end
+    elseif shownId then
+        shownId, shownStart = nil, nil
+        ns.Alert.Stop()
+    end
+end
+
+function Tracker.start()
+    local frame = CreateFrame("Frame")
+    frame:RegisterEvent("SPELLS_CHANGED")
+    frame:RegisterEvent("PLAYER_TARGET_CHANGED")
+    frame:RegisterEvent("PLAYER_REGEN_DISABLED")
+    frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+    frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    frame:SetScript("OnEvent", function(_, event, _, _, spellId)
+        local now = GetTime()
+        if event == "SPELLS_CHANGED" then
+            Tracker.rebuild()
+        elseif event == "PLAYER_TARGET_CHANGED" then
+            ns.engine:targetChanged(now)
+        elseif event == "PLAYER_REGEN_DISABLED" then
+            ns.engine:setCombat(now, true)
+        elseif event == "PLAYER_REGEN_ENABLED" then
+            ns.engine:setCombat(now, false)
+        elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
+            local id = ns.plain(spellId)
+            if not id then return end
+            local item = byId[id]
+            if not item then
+                -- Another rank of a tracked spell: match by name.
+                local name = api.nameOf(id)
+                item = name and byName[name]
+            end
+            if ns.Diag and ns.Diag.active then ns.Diag.cast(id, item) end
+            if item then ns.engine:cast(now, item.id) end
+        end
+    end)
+
+    local elapsed = 0
+    frame:SetScript("OnUpdate", function(_, dt)
+        elapsed = elapsed + dt
+        if elapsed < POLL then return end
+        elapsed = 0
+        local now = GetTime()
+        if ns.db.enabled then Sample(now) end
+        Display(now)
+    end)
+
+    ns.On("SETTINGS_CHANGED", function()
+        Tracker.rebuild()
+        if not ns.db.enabled then ns.engine:setSkills(Tracker.list) end
+    end)
+    Tracker.rebuild()
+end
