@@ -17,6 +17,11 @@ works the same way for any skill that is only usable under a condition.
 - Drag the alert anywhere; scale, size, font, outline and colour (any colour) are adjustable.
 - Optional red flash around the screen edges when an alert fires.
 - "Reset look to default" restores the appearance without touching skills, sound or position.
+- Each skill can have its own colour (click the swatch in the skill list; right-click to clear).
+- Choose where alerts fire (open world, dungeons, raids, PvP) and when they make a sound
+  (solo, in a party, in a raid). The game does not let addons set the volume of a single sound.
+- Optional countdown bar under the text, and a "slam in and shake" animation.
+- Export your look, sound and switches as one line of text and import someone else's.
 - Per-class default skills; add any skill from your spellbook, reorder, remove, reset.
 - A first-run tour that shows the alert, then walks you through the setup.
 

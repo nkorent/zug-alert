@@ -117,6 +117,20 @@ function Tracker.item(id)
     return byId[id]
 end
 
+-- Zone and group are read on change, not every poll.
+local zoneAllowed, group = true, "solo"
+local function ReadSurroundings()
+    local _, instanceType = IsInInstance()
+    zoneAllowed = ns.DB.alertAllowed(ns.db, ns.plain(instanceType))
+    if ns.plain(IsInRaid()) then
+        group = "raid"
+    elseif ns.plain(IsInGroup()) then
+        group = "party"
+    else
+        group = "solo"
+    end
+end
+
 local function Sample(now)
     local overlay = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
     local diag = ns.Diag and ns.Diag.active
@@ -141,7 +155,7 @@ local function Display(now)
             ns.Alert.Start(item.entry, view.id, view.dimmed)
             for _, ev in ipairs(events) do
                 if ev.type == "start" and ev.id == view.id and ev.sound then
-                    ns.Sound.play(item.entry.sound)
+                    if ns.DB.soundAllowed(ns.db, group) then ns.Sound.play(item.entry.sound) end
                     break
                 end
             end
@@ -159,9 +173,14 @@ function Tracker.start()
     frame:RegisterEvent("PLAYER_REGEN_DISABLED")
     frame:RegisterEvent("PLAYER_REGEN_ENABLED")
     frame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+    frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+    frame:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    frame:RegisterEvent("GROUP_ROSTER_UPDATE")
     frame:SetScript("OnEvent", function(_, event, _, _, spellId)
         local now = GetTime()
-        if event == "SPELLS_CHANGED" then
+        if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "GROUP_ROSTER_UPDATE" then
+            ReadSurroundings()
+        elseif event == "SPELLS_CHANGED" then
             Tracker.rebuild()
         elseif event == "PLAYER_TARGET_CHANGED" then
             ns.engine:targetChanged(now)
@@ -189,13 +208,15 @@ function Tracker.start()
         if elapsed < POLL then return end
         elapsed = 0
         local now = GetTime()
-        if ns.db.enabled then Sample(now) end
+        if ns.db.enabled and zoneAllowed then Sample(now) end
         Display(now)
     end)
 
     ns.On("SETTINGS_CHANGED", function()
         Tracker.rebuild()
-        if not ns.db.enabled then ns.engine:setSkills(Tracker.list) end
+        ReadSurroundings()
+        if not (ns.db.enabled and zoneAllowed) then ns.engine:setSkills(Tracker.list) end
     end)
     Tracker.rebuild()
+    ReadSurroundings()
 end

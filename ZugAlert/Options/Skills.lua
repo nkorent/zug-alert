@@ -136,7 +136,47 @@ local function BuildRow(parent, refresh)
     row.hint:EnableMouse(true)
     W.Tooltip(row.hint, L["This default has not been confirmed in the game yet. If the alert does not fire for it, run /zug diag and report it."])
 
-    row.text = W.EditBox(row, 146, function() return entry().text end, function(v)
+    -- Skill's own colour: click to choose, right-click to go back to the global colour.
+    row.color = CreateFrame("Button", nil, row)
+    row.color:SetSize(20, 20)
+    row.color:SetPoint("LEFT", 322, 0)
+    row.color.fill = W.Fill(row.color, 1, 1, 1, 1)
+    W.Outline(row.color, 0, 0, 0, 1)
+    row.color:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    W.Tooltip(row.color, L["This skill's own colour. Click to choose, right-click to use the global colour."])
+    local PALETTE = ns.Options.PALETTE
+    function row.color:Refresh()
+        local c = entry().color or ns.db.color
+        self.fill:SetColorTexture(c[1], c[2], c[3], 1)
+        self:SetOutlineColor(entry().color and 1 or 0, entry().color and 1 or 0, entry().color and 1 or 0, 1)
+    end
+    row.color:SetScript("OnClick", function(self, button)
+        local function apply(c)
+            entry().color = c
+            self:Refresh()
+            ns.SettingsChanged()
+        end
+        if button == "RightButton" then apply(nil) return end
+        if ColorPickerFrame and ColorPickerFrame.SetupColorPickerAndShow then
+            local c = entry().color or ns.db.color
+            local before = entry().color
+            ColorPickerFrame:SetupColorPickerAndShow({
+                r = c[1], g = c[2], b = c[3], hasOpacity = false,
+                swatchFunc = function()
+                    local r, g, b = ColorPickerFrame:GetColorRGB()
+                    apply({ r, g, b })
+                end,
+                cancelFunc = function() apply(before) end,
+            })
+        else
+            -- No colour picker in this client: step through the palette.
+            row.colorIndex = (row.colorIndex or 0) % #PALETTE + 1
+            local p = PALETTE[row.colorIndex]
+            apply({ p[1], p[2], p[3] })
+        end
+    end)
+
+    row.text = W.EditBox(row, 122, function() return entry().text end, function(v)
         entry().text = ns.DB.cleanText(v, entry().name)
         row.text:Refresh()
         ns.SettingsChanged()
@@ -181,6 +221,7 @@ local function BuildRow(parent, refresh)
         self.check:Refresh()
         self.text:Refresh()
         self.sound:Refresh()
+        self.color:Refresh()
     end
     return row
 end

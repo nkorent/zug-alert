@@ -85,6 +85,31 @@ local function NewView(parent, overrides)
     fadeIn:SetDuration(0.25)
     self.fade = fade
 
+    -- Thin bar under the text that empties while the alert is up.
+    self.bar = inner:CreateTexture(nil, "ARTWORK")
+    self.bar:SetHeight(4)
+    self.bar:SetPoint("TOPLEFT", inner, "BOTTOMLEFT", 0, -4)
+    self.bar:SetPoint("TOPRIGHT", inner, "BOTTOMRIGHT", 0, -4)
+    self.bar:Hide()
+    local drain = self.bar:CreateAnimationGroup()
+    local shrink = drain:CreateAnimation("Scale")
+    shrink:SetScaleFrom(1, 1)
+    shrink:SetScaleTo(0.001, 1)
+    shrink:SetOrigin("LEFT", 0, 0)
+    shrink:SetDuration(2.5)
+    self.drain, self.shrink = drain, shrink
+
+    -- Shake: quick left-right jolts that add up to no movement.
+    local shake = inner:CreateAnimationGroup()
+    shake:SetLooping("REPEAT")
+    for order, x in ipairs({ 7, -14, 14, -7 }) do
+        local jolt = shake:CreateAnimation("Translation")
+        jolt:SetOffset(x, 0)
+        jolt:SetDuration(0.04)
+        jolt:SetOrder(order)
+    end
+    self.shake = shake
+
     local pulse = inner:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
     local dim = pulse:CreateAnimation("Alpha")
@@ -137,7 +162,9 @@ function View:Layout()
     flags = OUTLINE_FLAGS[self:Setting("outline")] or flags
     self.text:SetFont(base, size, flags)
     if font ~= base then self.text:SetFont(font, size, flags) end
+    if self.colorOverride then color = self.colorOverride end
     if self.dimmed then color = GREY end
+    self.bar:SetColorTexture(color[1], color[2], color[3], 0.9)
     self.text:SetTextColor(color[1], color[2], color[3])
 
     local showIcon = (look == "icon" or self:Setting("showIcon")) and self.iconTexture ~= nil
@@ -182,26 +209,41 @@ function View:StopAnimations()
     self.slam:Stop()
     self.fade:Stop()
     self.pulse:Stop()
+    self.shake:Stop()
+    self.drain:Stop()
     self.inner:SetAlpha(1)
 end
 
 -- animate = false shows it still (used while moving and in look cards).
-function View:Show(text, spellId, dimmed, animate)
+-- color: optional { r, g, b } for this alert only (a skill's own colour).
+function View:Show(text, spellId, dimmed, animate, color)
     self.dimmed = dimmed and true or false
+    self.colorOverride = color
     self.iconTexture = spellId and ns.plain(C_Spell.GetSpellTexture(spellId)) or nil
     self.text:SetText(text)
     self:Layout()
     self:StopAnimations()
-    self.frame:SetAlpha(self.dimmed and 0.5 or 1)
+    -- Dimming sits on `inner`; the fade-in animates `frame`. Two objects, so
+    -- the fade cannot flash a dimmed alert to full brightness.
+    self.frame:SetAlpha(1)
+    self.inner:SetAlpha(self.dimmed and 0.45 or 1)
+    self.bar:SetShown(self:Setting("countdown") and not self.dimmed)
     self.frame:Show()
     if animate == false then return end
 
+    if self.bar:IsShown() then
+        self.shrink:SetDuration(ns.db.duration)
+        self.drain:Play()
+    end
     local animation = self:Setting("animation")
     if self.dimmed then
         if animation ~= "none" then self.fade:Play() end
     elseif animation == "slam" then
         self.slam:Play()
         self.pulse:Play()
+    elseif animation == "shake" then
+        self.slam:Play()
+        self.shake:Play()
     elseif animation == "fade" then
         self.fade:Play()
     end
@@ -228,11 +270,11 @@ local current   -- { text, spellId, dimmed } of the alert the tracker wants show
 -- A skill to show in tests, previews and move mode.
 function Alert.Sample()
     for _, item in ipairs(ns.Tracker.list) do
-        if item.on then return item.entry.text, item.id end
+        if item.on then return item.entry.text, item.id, item.entry.color end
     end
     local first = ns.Tracker.list[1]
-    if first then return first.entry.text, first.id end
-    return L["ZUG ZUG!"], nil
+    if first then return first.entry.text, first.id, first.entry.color end
+    return L["ZUG ZUG!"], nil, nil
 end
 
 local function ApplyPosition()
@@ -314,9 +356,9 @@ local function Flash()
 end
 
 function Alert.Start(entry, spellId, dimmed)
-    current = { entry.text, spellId, dimmed }
+    current = { entry.text, spellId, dimmed, entry.color }
     if moving or testing then return end
-    main:Show(entry.text, spellId, dimmed)
+    main:Show(entry.text, spellId, dimmed, nil, entry.color)
     if not dimmed then Flash() end
 end
 
@@ -329,22 +371,25 @@ end
 -- Puts back whatever the tracker wants after a test or move ends.
 local function Resume()
     if current then
-        main:Show(current[1], current[2], current[3], false)
+        main:Show(current[1], current[2], current[3], false, current[4])
     else
         main:Hide()
     end
 end
 
 local testToken = 0
-function Alert.Test(withSound)
+-- dimmed = true previews the "you lack rage" variant: greyed, silent, no flash.
+function Alert.Test(withSound, dimmed)
     if moving then return end
-    local text, spellId = Alert.Sample()
+    local text, spellId, color = Alert.Sample()
     testing = true
     testToken = testToken + 1
     local token = testToken
-    main:Show(text, spellId, false)
-    Flash()
-    if withSound ~= false then ns.Sound.play() end
+    main:Show(text, spellId, dimmed, nil, color)
+    if not dimmed then
+        Flash()
+        if withSound ~= false then ns.Sound.play() end
+    end
     C_Timer.After(ns.db.duration, function()
         if token ~= testToken then return end
         testing = false
@@ -366,8 +411,8 @@ function Alert.SetMoving(on)
     main.moveBg:SetShown(on)
     main.moveHint:SetShown(on)
     if on then
-        local text, spellId = Alert.Sample()
-        main:Show(text, spellId, false, false)
+        local text, spellId, color = Alert.Sample()
+        main:Show(text, spellId, false, false, color)
     else
         Resume()
     end
@@ -378,8 +423,8 @@ function Alert.Restyle()
     if not main then return end
     main.frame:SetScale(ns.db.scale)
     if moving then
-        local text, spellId = Alert.Sample()
-        main:Show(text, spellId, false, false)
+        local text, spellId, color = Alert.Sample()
+        main:Show(text, spellId, false, false, color)
     else
         main:Restyle()
     end
@@ -392,8 +437,8 @@ function Alert.Attach(parent, overrides)
     view.frame:SetPoint("CENTER")
     local preview = {}
     function preview:Show(animate)
-        local text, spellId = Alert.Sample()
-        view:Show(text, spellId, false, animate == true)
+        local text, spellId, color = Alert.Sample()
+        view:Show(text, spellId, false, animate == true, color)
     end
     function preview:Restyle()
         self:Show(false)

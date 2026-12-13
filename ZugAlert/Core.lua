@@ -67,6 +67,20 @@ function ns.CopyFrom(charKey)
     ns.SettingsChanged()
 end
 
+-- Replaces look, sound and switches with a pasted export. Returns true, or
+-- false and a reason. Skills and position on screen are kept.
+function ns.Import(text)
+    local fresh, reason = ns.DB.import(text, ns.Spells.forClass(ns.class))
+    if not fresh then return false, reason end
+    fresh.skills = ns.db.skills
+    fresh.pos = ns.db.pos
+    fresh.tourDone = ns.db.tourDone
+    wipe(ns.db)
+    for k, v in pairs(fresh) do ns.db[k] = v end
+    ns.SettingsChanged()
+    return true
+end
+
 function ns.ResetEverything()
     local fresh = ns.DB.sanitize(nil, ns.Spells.forClass(ns.class))
     fresh.tourDone = ns.db.tourDone

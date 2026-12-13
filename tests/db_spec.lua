@@ -91,6 +91,58 @@ return function(ns, t)
     t.eq(s.combatOnly, false, "resetLook keeps general switches")
     t.eq(s.skills[1].on, false, "resetLook keeps skills")
 
+    -- where alerts fire and when they make a sound
+    local d0 = DB.defaults()
+    t.eq(d0.zones, { world = true, dungeon = true, raid = true, pvp = true }, "alerts everywhere by default")
+    t.eq(d0.soundIn, { solo = true, party = true, raid = true }, "sound everywhere by default")
+    t.eq(d0.countdown, false, "countdown bar off by default")
+    t.eq(DB.zoneKey("none"), "world", "open world")
+    t.eq(DB.zoneKey(nil), "world", "unknown instance type counts as world")
+    t.eq(DB.zoneKey("party"), "dungeon", "dungeon")
+    t.eq(DB.zoneKey("scenario"), "dungeon", "scenario counts as dungeon")
+    t.eq(DB.zoneKey("raid"), "raid", "raid")
+    t.eq(DB.zoneKey("pvp"), "pvp", "battleground")
+    t.eq(DB.zoneKey("arena"), "pvp", "arena")
+    s = DB.sanitize({ zones = { world = true, dungeon = false, raid = "x" }, soundIn = { solo = true, party = false, raid = false },
+        countdown = true, animation = "shake" }, cs())
+    t.eq(s.zones, { world = true, dungeon = false, raid = true, pvp = true }, "zones repaired key by key")
+    t.eq(s.animation, "shake", "shake animation accepted")
+    t.eq(s.countdown, true, "countdown kept")
+    t.eq(DB.alertAllowed(s, "party"), false, "no alerts in dungeons when switched off")
+    t.eq(DB.alertAllowed(s, "none"), true, "alerts in the world")
+    t.eq(DB.alertAllowed(s, "raid"), true, "bad value fell back to on")
+    t.eq(DB.soundAllowed(s, "solo"), true, "sound solo")
+    t.eq(DB.soundAllowed(s, "party"), false, "silent in a party")
+    t.eq(DB.soundAllowed(s, "raid"), false, "silent in a raid")
+    t.eq(DB.soundAllowed(s, "weird"), true, "unknown group kind plays")
+
+    -- per-skill colour
+    s = DB.sanitize({ skills = { { id = 1, name = "A", color = { 0, 0.5, 1 } }, { id = 2, name = "B", color = { 9, 0, 0 } }, { id = 3, name = "C", color = "red" } } }, cs())
+    t.eq(s.skills[1].color, { 0, 0.5, 1 }, "valid skill colour kept")
+    t.eq(s.skills[2].color, nil, "out-of-range skill colour dropped")
+    t.eq(s.skills[3].color, nil, "non-table skill colour dropped")
+
+    -- export / import
+    local source2 = DB.sanitize({ look = "banner", fontSize = 70, font = "skurri", color = { 0.25, 0.5, 1 }, flash = true,
+        duration = 4, sound = { kind = "set", id = "orc-male-charge" }, zones = { pvp = false },
+        skills = { { id = 99, name = "Odd \"one\"", text = "A;B=C {x}", on = false, custom = true } } }, cs())
+    local text = DB.export(source2)
+    t.ok(type(text) == "string" and text:sub(1, 5) == "ZUG1:", "export has a version prefix")
+    t.ok(not text:find("\n"), "export is one line")
+    local imported, err = DB.import(text, cs())
+    t.ok(imported ~= nil, "import parses its own export " .. tostring(err))
+    for _, key in ipairs({ "look", "fontSize", "font", "color", "flash", "duration", "sound", "zones" }) do
+        t.eq(imported[key], source2[key], "import restores " .. key)
+    end
+    t.eq(imported.skills, cs(), "import keeps this class's skills, not the sender's")
+    t.eq(imported.tourDone, false, "import does not carry the tour flag")
+    t.eq(DB.import("  " .. text .. "  \n", cs()) ~= nil, true, "import tolerates surrounding whitespace")
+    for _, bad in ipairs({ "", "hello", "ZUG1:", "ZUG1:{look=", "ZUG9:{}", "ZUG1:{look=os.exit()}", "ZUG1:{a={b={c={d={e={f={g={h={}}}}}}}}}" }) do
+        local r, e = DB.import(bad, cs())
+        t.ok(r == nil and type(e) == "string", "import rejects " .. bad)
+    end
+    t.eq(DB.import("ZUG1:{look=\"neon\";fontSize=5000;}", cs()).look, "plain", "import repairs bad values")
+
     -- sanitize does not alias the class defaults
     local defaults = cs()
     s = DB.sanitize(nil, defaults)

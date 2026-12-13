@@ -6,6 +6,7 @@ return function(t)
     local frames, timers, played, printed = {}, {}, {}, {}
     local lastFont
     local now, inCombat = 100, false
+    local instanceType, inRaid, inGroup = "none", false, false
     local usable = {}          -- spell id -> boolean
     local KNOWN = { Execute = 20662, Overpower = 11584, Revenge = 11601, ["Victory Rush"] = 402927 }
     local NAMES = { [5308] = "Execute", [7384] = "Overpower", [6572] = "Revenge", [402927] = "Victory Rush",
@@ -70,6 +71,9 @@ return function(t)
         GetRealmName = function() return "Realm" end,
         GetBuildInfo = function() return "1.60.1", "71346", "Dec 7 2026", 16001 end,
         GetLocale = function() return "enUS" end,
+        IsInInstance = function() return instanceType ~= "none", instanceType end,
+        IsInRaid = function() return inRaid end,
+        IsInGroup = function() return inGroup or inRaid end,
         PlaySound = function(id) played[#played + 1] = id return true end,
         PlaySoundFile = function(id) played[#played + 1] = id return true, 1 end,
         STANDARD_TEXT_FONT = "Fonts\\LOCALE.TTF",
@@ -172,6 +176,66 @@ return function(t)
         tick(0.2)
     end)
 
+    step("zones and group sound rules", function()
+        local function fight()
+            tick(3)   -- past the per-skill sound gap of the previous fight
+            played = {}
+            usable[20662] = false
+            inCombat = true
+            fire("PLAYER_REGEN_DISABLED")
+            tick(0.2)
+            usable[20662] = true
+            tick(0.2)
+            local count = #played
+            usable[20662] = false
+            inCombat = false
+            fire("PLAYER_REGEN_ENABLED")
+            tick(0.2)
+            return count
+        end
+        t.eq(fight(), 1, "baseline: one shout in the world")
+        ns.db.zones.dungeon = false
+        ns.SettingsChanged()
+        instanceType = "party"
+        fire("PLAYER_ENTERING_WORLD")
+        t.eq(fight(), 0, "no alert in a dungeon when dungeons are switched off")
+        instanceType = "none"
+        fire("PLAYER_ENTERING_WORLD")
+        t.eq(fight(), 1, "alerts again back in the world")
+        ns.db.zones.dungeon = true
+        ns.db.soundIn.raid = false
+        ns.SettingsChanged()
+        inRaid = true
+        fire("GROUP_ROSTER_UPDATE")
+        t.eq(fight(), 0, "silent in a raid when raid sound is off")
+        inRaid = false
+        fire("GROUP_ROSTER_UPDATE")
+        t.eq(fight(), 1, "sound again solo")
+        ns.db.soundIn.raid = true
+        ns.SettingsChanged()
+    end)
+
+    step("dimmed preview is silent", function()
+        played = {}
+        ns.Alert.Test(true, true)
+        t.eq(#played, 0, "no sound for the lacking-resource preview")
+        runTimers()
+    end)
+
+    step("export and import through the settings", function()
+        ns.db.look, ns.db.fontSize = "banner", 60
+        local text = ns.DB.export(ns.db)
+        ns.db.look, ns.db.fontSize = "plain", 44
+        local ok = ns.Import(text)
+        t.eq(ok, true, "import accepted")
+        t.eq(ns.db.look, "banner", "look imported")
+        t.eq(ns.db.fontSize, 60, "font size imported")
+        t.eq(#ns.db.skills, 4, "own skills kept")
+        t.eq(ns.Import("nonsense"), false, "bad text refused")
+        t.eq(ns.db.look, "banner", "settings untouched after a refused import")
+        ns.ResetEverything()
+    end)
+
     step("slash commands", function()
         for _, cmd in ipairs({ "test", "move", "move", "diag", "bogus", "reset" }) do SlashCmdList.ZUGALERT(cmd) end
         runTimers()
@@ -213,7 +277,8 @@ return function(t)
         end
         for _, font in ipairs(ns.DB.FONTS) do
             for _, outline in ipairs(ns.DB.OUTLINES) do
-                ns.db.font, ns.db.outline, ns.db.flash = font, outline, true
+                ns.db.font, ns.db.outline, ns.db.flash, ns.db.countdown = font, outline, true, true
+                ns.db.skills[1].color = { 0, 1, 0 }
                 ns.SettingsChanged()
                 ns.Alert.Test()
                 runTimers()
@@ -223,7 +288,7 @@ return function(t)
         ns.SettingsChanged()
         ns.Alert.Test()
         t.eq(lastFont, "Fonts\\SKURRI.TTF", "chosen font is used")
-        ns.db.font, ns.db.outline, ns.db.flash = "auto", "auto", false
+        ns.db.font, ns.db.outline, ns.db.flash, ns.db.countdown = "auto", "auto", false, false
         ns.SettingsChanged()
         ns.Options.Open("look")
         ns.Options.Open("sound")

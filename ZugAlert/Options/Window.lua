@@ -11,6 +11,10 @@ local W = {}
 Options.widgets = W
 
 local WIDTH, HEIGHT = 580, 600
+Options.PALETTE = {
+    { 1, 0.1, 0.1 }, { 1, 0.5, 0 }, { 1, 0.82, 0 }, { 1, 1, 1 },
+    { 0.3, 1, 0.3 }, { 0.25, 0.78, 0.92 }, { 0.64, 0.21, 0.93 }, { 1, 0.41, 0.71 },
+}
 local ACCENT = { 1, 0.82, 0 }
 
 ----------------------------------------------------------------------------
@@ -281,14 +285,14 @@ function W.Dropdown(parent, label, width, items, get, set)
 end
 
 -- get() -> text, set(text)
-function W.EditBox(parent, width, get, set)
+function W.EditBox(parent, width, get, set, maxLetters)
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(width, 22)
     e:SetAutoFocus(false)
     e:EnableMouse(true)
     e:SetFontObject("GameFontHighlightSmall")
     e:SetTextInsets(6, 6, 0, 0)
-    e:SetMaxLetters(40)
+    e:SetMaxLetters(maxLetters or 40)
     Fill(e, 0.06, 0.06, 0.07, 1)
     Outline(e, 0.4, 0.4, 0.42, 1)
     local function commit(self)

@@ -14,6 +14,7 @@ Look.NAMES = {
 }
 local ANIMATIONS = {
     { value = "slam", text = L["Slam in and pulse"] },
+    { value = "shake", text = L["Slam in and shake"] },
     { value = "fade", text = L["Fade in"] },
     { value = "none", text = L["None"] },
 }
@@ -36,10 +37,7 @@ local OUTLINES = {
     { value = "thin", text = L["Thin outline"] },
     { value = "thick", text = L["Thick outline"] },
 }
-local PALETTE = {
-    { 1, 0.1, 0.1 }, { 1, 0.5, 0 }, { 1, 0.82, 0 }, { 1, 1, 1 },
-    { 0.3, 1, 0.3 }, { 0.25, 0.78, 0.92 }, { 0.64, 0.21, 0.93 }, { 1, 0.41, 0.71 },
-}
+local PALETTE = ns.Options.PALETTE
 
 local function Set(key)
     return function(v)
@@ -123,8 +121,12 @@ ns.Options.RegisterTab("look", L["Look"], function(parent)
     local icon = W.Checkbox(parent, L["Show the skill icon"], Get("showIcon"), Set("showIcon"))
     icon:SetPoint("TOPLEFT", 0, -336)
 
+    local countdown = W.Checkbox(parent, L["Countdown bar"], Get("countdown"), Set("countdown"))
+    countdown:SetPoint("TOPLEFT", 180, -336)
+    W.Tooltip(countdown, L["A thin bar under the text that empties while the alert is on screen."])
+
     local flash = W.Checkbox(parent, L["Flash the screen edges red"], Get("flash"), Set("flash"))
-    flash:SetPoint("TOPLEFT", 290, -336)
+    flash:SetPoint("TOPLEFT", 330, -336)
 
     local refreshAll
     local reset = W.Button(parent, L["Reset position"], 130, function() ns.Alert.ResetPosition() end)
@@ -150,6 +152,7 @@ ns.Options.RegisterTab("look", L["Look"], function(parent)
         font:Refresh()
         outline:Refresh()
         flash:Refresh()
+        countdown:Refresh()
     end
     return refreshAll
 end)
