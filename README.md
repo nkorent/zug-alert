@@ -68,6 +68,10 @@ now?" and whether its proc glow is lit, which addons are allowed to read. That i
 Type `/zug diag`, fight a few mobs using the skill in question, then `/reload`. The recording
 is saved in `WTF/Account/<account>/SavedVariables/ZugAlert.lua` under `diag`.
 
+## License
+
+MIT. Voices and textures are the game's own files, referenced by ID; none are included.
+
 ## Development
 
 `luajit tests/run.lua` runs the unit tests and a smoke test that loads the whole addon against
