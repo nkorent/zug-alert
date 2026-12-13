@@ -1,0 +1,82 @@
+return function(ns, t)
+    local DB = ns.DB
+    local function cs()
+        return {
+            { id = 5308, name = "Execute", text = "EXECUTE HIM!", on = true },
+            { id = 7384, name = "Overpower", text = "OVERPOWER!", on = true },
+        }
+    end
+
+    -- nil input gives defaults plus the class skills
+    local s = DB.sanitize(nil, cs())
+    local expected = DB.defaults()
+    expected.skills = cs()
+    t.eq(s, expected, "sanitize(nil) is defaults with class skills")
+    t.eq(DB.defaults().duration, 2.5, "default duration")
+    t.eq(DB.defaults().pos, { "CENTER", "CENTER", 0, 180 }, "default position")
+
+    -- damaged fields fall back one by one
+    s = DB.sanitize({ look = "neon", scale = "big", duration = 99, pos = "x", color = { 1 },
+        animation = 7, border = "pink", fontSize = 2, bgAlpha = 5, channel = "Loud",
+        enabled = "yes", sound = { kind = "weird" } }, cs())
+    t.eq(s.look, "plain", "unknown look")
+    t.eq(s.scale, 1, "non-numeric scale")
+    t.eq(s.duration, 2.5, "duration out of range")
+    t.eq(s.pos, { "CENTER", "CENTER", 0, 180 }, "bad pos")
+    t.eq(s.color, { 1, 0.1, 0.1 }, "bad color")
+    t.eq(s.animation, "slam", "bad animation")
+    t.eq(s.border, "none", "bad border")
+    t.eq(s.fontSize, 44, "font size out of range")
+    t.eq(s.bgAlpha, 0.6, "bg alpha out of range")
+    t.eq(s.channel, "Master", "bad channel")
+    t.eq(s.enabled, true, "non-boolean enabled")
+    t.eq(s.sound, { kind = "race" }, "bad sound choice")
+
+    -- valid values survive, saved skills are kept
+    s = DB.sanitize({ fontSize = 60, look = "banner", sound = { kind = "set", id = "orc-male-charge" },
+        skills = { { id = 5, name = "X", text = "X!", on = false } } }, cs())
+    t.eq(s.fontSize, 60, "valid font size kept")
+    t.eq(s.look, "banner", "valid look kept")
+    t.eq(s.sound, { kind = "set", id = "orc-male-charge" }, "valid sound kept")
+    t.eq(s.skills, { { id = 5, name = "X", text = "X!", on = false } }, "saved skills untouched")
+
+    -- skill entries are repaired or dropped
+    s = DB.sanitize({ skills = {
+        { id = 1 },
+        { name = "NameOnly" },
+        { id = 2, name = "Two" },
+        "junk",
+        { id = 3, name = "Three", text = 5, on = "x", sound = { kind = "bogus" } },
+    } }, cs())
+    t.eq(#s.skills, 3, "entries without a name are dropped")
+    t.eq(s.skills[1], { name = "NameOnly", text = "NAMEONLY!", on = true }, "name-only entry kept")
+    t.eq(s.skills[2], { id = 2, name = "Two", text = "TWO!", on = true }, "missing text/on filled")
+    t.eq(s.skills[3], { id = 3, name = "Three", text = "THREE!", on = true }, "bad text/on/sound repaired")
+
+    -- sanitize does not alias the class defaults
+    local defaults = cs()
+    s = DB.sanitize(nil, defaults)
+    s.skills[1].on = false
+    t.eq(defaults[1].on, true, "class defaults not mutated")
+
+    -- skill list operations
+    s = DB.sanitize({ skills = {} }, cs())
+    t.eq(#s.skills, 0, "explicit empty list stays empty")
+    t.eq(DB.addSkill(s, 100, "Heroic Strike"), true, "addSkill")
+    t.eq(s.skills[1], { id = 100, name = "Heroic Strike", text = "HEROIC STRIKE!", on = true, custom = true }, "added entry")
+    t.eq(DB.addSkill(s, 100, "Heroic Strike"), false, "duplicate add refused")
+    t.eq(#s.skills, 1, "no duplicate")
+    DB.addSkill(s, 200, "Rend")
+    DB.moveSkill(s, 100, -1)
+    t.eq(s.skills[1].id, 100, "moving the first item up is a no-op")
+    DB.moveSkill(s, 100, 1)
+    t.eq(s.skills[1].id, 200, "move down")
+    DB.moveSkill(s, 100, 1)
+    t.eq(s.skills[2].id, 100, "moving the last item down is a no-op")
+    DB.removeSkill(s, 999)
+    t.eq(#s.skills, 2, "removing an unknown skill is a no-op")
+    DB.removeSkill(s, 200)
+    t.eq(#s.skills, 1, "remove")
+    DB.resetSkills(s, cs())
+    t.eq(s.skills, cs(), "reset discards custom entries")
+end

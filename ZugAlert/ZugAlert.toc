@@ -1,0 +1,8 @@
+## Interface: 16001
+## Title: Zug Alert
+## Notes: Shouts when a skill becomes usable.
+## Version: 0.1.0
+## SavedVariables: ZugAlertDB
+## SavedVariablesPerCharacter: ZugAlertCharDB
+
+DB.lua
