@@ -76,7 +76,7 @@ function SoundTab.BuildList(parent, ownOnly)
             local f = line(i)
             f:ClearAllPoints()
             f:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-            f:SetPoint("RIGHT")
+            f:SetPoint("TOPRIGHT", 0, -(i - 1) * ROW)
             if row.header then
                 f.text:SetText(row.header)
                 f.text:SetTextColor(1, 0.82, 0)

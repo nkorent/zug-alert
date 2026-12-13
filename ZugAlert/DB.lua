@@ -70,11 +70,17 @@ function DB.defaultText(name)
     return name:upper() .. "!"
 end
 
+-- Alert text must never be empty: that would shout with nothing on screen.
+function DB.cleanText(text, name)
+    if type(text) == "string" and text:match("%S") then return text end
+    return DB.defaultText(name)
+end
+
 local function cleanSkill(e)
     if type(e) ~= "table" or type(e.name) ~= "string" or e.name == "" then return nil end
     local out = { name = e.name }
     if type(e.id) == "number" then out.id = e.id end
-    out.text = type(e.text) == "string" and e.text or DB.defaultText(e.name)
+    out.text = DB.cleanText(e.text, e.name)
     if type(e.on) == "boolean" then out.on = e.on else out.on = true end
     if validSound(e.sound) then out.sound = cleanSound(e.sound) end
     if e.custom == true then out.custom = true end

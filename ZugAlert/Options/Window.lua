@@ -139,6 +139,7 @@ function W.Slider(parent, label, min, max, step, get, set, format)
     s:SetMinMaxValues(min, max)
     s:SetValueStep(step)
     if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
+    s:EnableMouse(true)
     s:EnableMouseWheel(true)
 
     local function show(v)
@@ -247,7 +248,7 @@ function W.Dropdown(parent, label, width, items, get, set)
                 end
                 row:ClearAllPoints()
                 row:SetPoint("TOPLEFT", 3, -3 - (i - 1) * rowHeight)
-                row:SetPoint("RIGHT", -3, 0)
+                row:SetPoint("TOPRIGHT", -3, -3 - (i - 1) * rowHeight)
                 local entry = entries[i + p.offset]
                 if i <= shown and entry then
                     row.text:SetText(entry.text)
@@ -284,6 +285,7 @@ function W.EditBox(parent, width, get, set)
     local e = CreateFrame("EditBox", nil, parent)
     e:SetSize(width, 22)
     e:SetAutoFocus(false)
+    e:EnableMouse(true)
     e:SetFontObject("GameFontHighlightSmall")
     e:SetTextInsets(6, 6, 0, 0)
     e:SetMaxLetters(40)

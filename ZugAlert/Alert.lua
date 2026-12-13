@@ -7,8 +7,13 @@ local L = ns.L
 local Alert = {}
 ns.Alert = Alert
 
-local FONT_DEFAULT = "Fonts\\FRIZQT__.TTF"
+-- The game's own text font for this language: it can draw localized skill
+-- names. Morpheus only has Latin letters, so it is used on Latin clients only.
+local function DefaultFont()
+    return STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+end
 local FONT_BLIZZARD = "Fonts\\MORPHEUS.TTF"
+local NON_LATIN = { ruRU = true, koKR = true, zhCN = true, zhTW = true }
 local DEFAULT_RED = { 1, 0.1, 0.1 }
 local GOLD = { 1, 0.82, 0 }
 local GREY = { 0.65, 0.65, 0.65 }
@@ -52,7 +57,7 @@ local function NewView(parent, overrides)
     self.icon:Hide()
 
     self.text = inner:CreateFontString(nil, "OVERLAY")
-    self.text:SetFont(FONT_DEFAULT, 44, "THICKOUTLINE")
+    self.text:SetFont(DefaultFont(), 44, "THICKOUTLINE")
 
     local slam = outer:CreateAnimationGroup()
     local grow = slam:CreateAnimation("Scale")
@@ -101,17 +106,19 @@ function View:Layout()
     local size = self:Setting("fontSize")
     local color = self:Setting("color")
 
-    local font, flags = FONT_DEFAULT, "THICKOUTLINE"
+    local base = DefaultFont()
+    local font, flags = base, "THICKOUTLINE"
     if look == "blizzard" then
-        font, flags = FONT_BLIZZARD, "OUTLINE"
+        flags = "OUTLINE"
+        if not NON_LATIN[GetLocale()] then font = FONT_BLIZZARD end
         if SameColor(color, DEFAULT_RED) then color = GOLD end
     elseif look == "banner" then
         flags = "OUTLINE"
     end
     -- Set the always-present font first: if the special one is missing in this
     -- client, the second call fails and the default stays, at the right size.
-    self.text:SetFont(FONT_DEFAULT, size, flags)
-    if font ~= FONT_DEFAULT then self.text:SetFont(font, size, flags) end
+    self.text:SetFont(base, size, flags)
+    if font ~= base then self.text:SetFont(font, size, flags) end
     if look == "blizzard" then
         self.text:SetShadowColor(0, 0, 0, 1)
         self.text:SetShadowOffset(2, -2)

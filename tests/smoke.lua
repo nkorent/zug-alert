@@ -4,6 +4,7 @@
 -- load order, typos) in the code the unit tests do not reach.
 return function(t)
     local frames, timers, played, printed = {}, {}, {}, {}
+    local lastFont
     local now, inCombat = 100, false
     local usable = {}          -- spell id -> boolean
     local KNOWN = { Execute = 20662, Overpower = 11584, Revenge = 11601, ["Victory Rush"] = 402927 }
@@ -13,6 +14,10 @@ return function(t)
     local function widget(kind)
         local o = { scripts = {}, shown = true, kind = kind, value = 0, text = "" }
         local methods = {
+            SetPoint = function(self, point) self.points = self.points or {} self.points[point] = true end,
+            ClearAllPoints = function(self) self.points = {} end,
+            SetAllPoints = function(self) self.points = { ALL = true } end,
+            SetFont = function(self, font) self.font = font lastFont = font return true end,
             SetScript = function(self, name, fn) self.scripts[name] = fn end,
             HookScript = function(self, name, fn) self.scripts[name] = self.scripts[name] or fn end,
             GetScript = function(self, name) return self.scripts[name] end,
@@ -30,7 +35,6 @@ return function(t)
             GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end,
             GetCenter = function() return 100, 100 end,
             GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end,
-            SetFont = function() return true end,
             GetEffectiveScale = function() return 1 end,
             Click = function(self) if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end,
         }
@@ -66,9 +70,9 @@ return function(t)
         GetRealmName = function() return "Realm" end,
         GetBuildInfo = function() return "1.60.1", "71346", "Dec 7 2026", 16001 end,
         GetLocale = function() return "enUS" end,
-        IsPlayerSpell = function(id) return NAMES[id] ~= nil end,
         PlaySound = function(id) played[#played + 1] = id return true end,
         PlaySoundFile = function(id) played[#played + 1] = id return true, 1 end,
+        STANDARD_TEXT_FONT = "Fonts\\LOCALE.TTF",
         C_Timer = { After = function(delay, fn) timers[#timers + 1] = fn end },
         C_Spell = {
             GetSpellName = function(id) return NAMES[id] end,
@@ -240,6 +244,30 @@ return function(t)
         t.eq(ns.db.look, "banner", "look copied")
         t.eq(#ns.db.skills, 4, "skills are this class's defaults")
         ns.Options.Open("general")
+    end)
+
+    -- A frame anchored by a corner plus a bare side gets its height from the
+    -- anchors (SetHeight is ignored), which collapses list rows in the real client.
+    local broken = 0
+    for _, f in ipairs(frames) do
+        local p = f.points
+        if p and (p.TOPLEFT or p.TOPRIGHT or p.TOP) and (p.RIGHT or p.LEFT) then broken = broken + 1 end
+    end
+    t.eq(broken, 0, "no frame mixes a top anchor with a bare LEFT/RIGHT anchor")
+
+    step("non-Latin client uses the locale's own font", function()
+        _G.GetLocale = function() return "ruRU" end
+        ns.db.look = "blizzard"
+        ns.SettingsChanged()
+        ns.Alert.Test()
+        t.eq(lastFont, "Fonts\\LOCALE.TTF", "locale font, not Morpheus, on a non-Latin client")
+        _G.GetLocale = function() return "enUS" end
+        ns.Alert.Test()
+        t.eq(lastFont, "Fonts\\MORPHEUS.TTF", "Morpheus on a Latin client")
+        ns.db.look = "plain"
+        ns.Alert.Test()
+        t.eq(lastFont, "Fonts\\LOCALE.TTF", "plain look uses the locale font")
+        runTimers()
     end)
 
     t.eq(printed[0], nil, "smoke run finished")

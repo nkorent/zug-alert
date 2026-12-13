@@ -11,6 +11,10 @@
 -- regaining rage inside an execute phase does not shout a second time.
 local ADDON, ns = ...
 
+-- Right after a target change the game may still report the old target for a
+-- poll, so target-bound skills ignore samples for this long.
+local TARGET_SETTLE = 0.15
+
 local Engine = {}
 Engine.__index = Engine
 ns.Engine = Engine
@@ -75,6 +79,10 @@ end
 function Engine:sample(now, id, usable, noPower, glow)
     local s = self.byId[id]
     if not s or not s.on or not self:active() then return end
+    if s.holdUntil then
+        if now < s.holdUntil then return end
+        s.holdUntil = nil
+    end
 
     if s.suppressUntil then
         if now < s.suppressUntil then return end
@@ -125,6 +133,7 @@ function Engine:targetChanged(now)
             self:stop(s)
             s.alerted = false
             s.mode = "off"
+            s.holdUntil = now + TARGET_SETTLE
         end
     end
 end

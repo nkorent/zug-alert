@@ -41,7 +41,7 @@ return function(ns, t)
         { Execute = 20662, Overpower = 11584, ["Heroic Strike"] = 11567, ["Divine Grace"] = 777 }))
     t.eq(#built, 4, "unresolved entry skipped")
     t.eq(built[1], { id = 11584, key = 7384, on = true, cooldown = 5, target = true, entry = skills[1] }, "default with cooldown and target")
-    t.eq(built[2], { id = 11567, key = 99, on = false, target = false, entry = skills[3] }, "custom skill has no cooldown, not target-bound")
+    t.eq(built[2], { id = 11567, key = 99, on = false, target = true, entry = skills[3] }, "custom skill has no cooldown and re-arms on target change")
     t.eq(built[3], { id = 777, key = "Divine Grace", on = true, cooldown = 600, target = false, entry = skills[4] }, "name-only default matched by name")
     t.eq(built[4].id, 20662, "order kept")
 

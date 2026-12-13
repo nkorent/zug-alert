@@ -53,6 +53,13 @@ return function(ns, t)
     t.eq(s.skills[2], { id = 2, name = "Two", text = "TWO!", on = true }, "missing text/on filled")
     t.eq(s.skills[3], { id = 3, name = "Three", text = "THREE!", on = true }, "bad text/on/sound repaired")
 
+    -- empty alert text would mean a shout with nothing on screen
+    s = DB.sanitize({ skills = { { id = 4, name = "Four", text = "", on = true }, { id = 5, name = "Five", text = "   ", on = true } } }, cs())
+    t.eq(s.skills[1].text, "FOUR!", "empty text falls back to the default")
+    t.eq(s.skills[2].text, "FIVE!", "blank text falls back to the default")
+    t.eq(DB.cleanText("", "Six"), "SIX!", "cleanText fills empty text")
+    t.eq(DB.cleanText("GO!", "Six"), "GO!", "cleanText keeps real text")
+
     -- sanitize does not alias the class defaults
     local defaults = cs()
     s = DB.sanitize(nil, defaults)

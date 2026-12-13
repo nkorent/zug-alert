@@ -39,7 +39,9 @@ function Tracker.build(skills, classDefaults, api)
                 key = entry.id or entry.name,
                 on = entry.on,
                 cooldown = d and d.cooldown or nil,
-                target = d and d.target or false,
+                -- A skill the user added may depend on the target (any execute-style
+                -- spell), so it re-arms on a target change like Execute does.
+                target = d == nil or d.target,
                 entry = entry,
             }
         end
@@ -58,6 +60,18 @@ local byId, byName = {}, {}
 local signature
 local shownId, shownStart
 
+-- Whether the character has the spell. Which of these functions exist depends
+-- on the client version, so each is used only if present.
+local function IsKnown(id)
+    if C_SpellBook then
+        if C_SpellBook.IsSpellKnown and ns.plain(C_SpellBook.IsSpellKnown(id)) then return true end
+        if C_SpellBook.IsSpellInSpellBook and ns.plain(C_SpellBook.IsSpellInSpellBook(id)) then return true end
+    end
+    if IsPlayerSpell and ns.plain(IsPlayerSpell(id)) then return true end
+    if IsSpellKnown and ns.plain(IsSpellKnown(id)) then return true end
+    return false
+end
+
 local api = {
     nameOf = function(id)
         return ns.plain(C_Spell.GetSpellName(id))
@@ -66,11 +80,11 @@ local api = {
         local info = ns.plain(C_Spell.GetSpellInfo(name))
         local id = info and ns.plain(info.spellID)
         if not id then return nil end
-        if ns.plain(IsPlayerSpell(id)) or ns.plain(C_SpellBook.IsSpellKnown(id)) then return id end
+        if IsKnown(id) then return id end
         return nil
     end,
     isKnown = function(id)
-        return (ns.plain(IsPlayerSpell(id)) or ns.plain(C_SpellBook.IsSpellKnown(id))) and true or false
+        return IsKnown(id)
     end,
 }
 Tracker.api = api
