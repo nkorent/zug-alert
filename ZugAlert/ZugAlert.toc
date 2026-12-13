@@ -9,3 +9,5 @@ DB.lua
 Engine.lua
 Data/Voices.lua
 Sound.lua
+Data/Spells.lua
+Tracker.lua

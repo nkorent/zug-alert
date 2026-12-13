@@ -33,4 +33,27 @@ return function(ns, t)
         t.ok(type(n.soundKit) == "number" and type(n.label) == "string", "neutral entry " .. tostring(n.id))
     end
     t.ok(fallbackFound, "fallback names a neutral sound")
+
+    -- class default skills
+    local D = ns.Spells.defaults
+    local wellFormed = true
+    for _, class in ipairs({ "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }) do
+        if type(D[class]) ~= "table" then wellFormed = false end
+        for _, e in ipairs(D[class] or {}) do
+            if type(e.name) ~= "string" or type(e.text) ~= "string" or type(e.on) ~= "boolean"
+                or type(e.target) ~= "boolean" or type(e.verified) ~= "boolean" then wellFormed = false end
+            if e.id ~= nil and type(e.id) ~= "number" then wellFormed = false end
+            if e.cooldown ~= nil and type(e.cooldown) ~= "number" then wellFormed = false end
+        end
+    end
+    t.ok(wellFormed, "every class has a well-formed default list")
+    t.eq(D.WARRIOR, {
+        { id = 5308, name = "Execute", text = "EXECUTE HIM!", on = true, target = true, verified = true },
+        { id = 7384, name = "Overpower", text = "OVERPOWER!", on = true, cooldown = 5, target = true, verified = false },
+        { id = 6572, name = "Revenge", text = "REVENGE!", on = true, cooldown = 5, target = false, verified = false },
+        { id = 402927, name = "Victory Rush", text = "VICTORY RUSH!", on = true, cooldown = 30, target = false, verified = false },
+    }, "warrior defaults")
+    t.eq(#D.MAGE + #D.SHAMAN + #D.DRUID, 0, "mage, shaman and druid start empty")
+    t.eq(D.PALADIN[1].name, "Hammer of Wrath", "paladin default")
+    t.eq(D.WARLOCK[1].on, false, "conflagrate is off by default")
 end
