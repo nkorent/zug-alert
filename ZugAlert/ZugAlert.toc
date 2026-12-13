@@ -7,3 +7,5 @@
 
 DB.lua
 Engine.lua
+Data/Voices.lua
+Sound.lua
