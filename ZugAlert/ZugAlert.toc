@@ -16,3 +16,9 @@ Tracker.lua
 Core.lua
 Alert.lua
 Diag.lua
+Options/Window.lua
+Options/Skills.lua
+Options/Look.lua
+Options/Sound.lua
+Options/General.lua
+Tour.lua

@@ -1,0 +1,246 @@
+-- Smoke test: loads the whole addon against a fake game API and walks through
+-- login, a fight, the settings window and the tour. It cannot prove the real
+-- game behaves the same, but it catches plain Lua mistakes (nil calls, wrong
+-- load order, typos) in the code the unit tests do not reach.
+return function(t)
+    local frames, timers, played, printed = {}, {}, {}, {}
+    local now, inCombat = 100, false
+    local usable = {}          -- spell id -> boolean
+    local KNOWN = { Execute = 20662, Overpower = 11584, Revenge = 11601, ["Victory Rush"] = 402927 }
+    local NAMES = { [5308] = "Execute", [7384] = "Overpower", [6572] = "Revenge", [402927] = "Victory Rush",
+        [20662] = "Execute", [11584] = "Overpower", [11601] = "Revenge", [78] = "Heroic Strike" }
+
+    local function widget(kind)
+        local o = { scripts = {}, shown = true, kind = kind, value = 0, text = "" }
+        local methods = {
+            SetScript = function(self, name, fn) self.scripts[name] = fn end,
+            HookScript = function(self, name, fn) self.scripts[name] = self.scripts[name] or fn end,
+            GetScript = function(self, name) return self.scripts[name] end,
+            Show = function(self) self.shown = true end,
+            Hide = function(self) self.shown = false end,
+            SetShown = function(self, v) self.shown = v and true or false end,
+            IsShown = function(self) return self.shown end,
+            SetText = function(self, v) self.text = v end,
+            GetText = function(self) return self.text or "" end,
+            SetValue = function(self, v)
+                self.value = v
+                if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, v) end
+            end,
+            GetValue = function(self) return self.value end,
+            GetPoint = function() return "CENTER", nil, "CENTER", 0, 0 end,
+            GetCenter = function() return 100, 100 end,
+            GetFont = function() return "Fonts\\FRIZQT__.TTF", 12, "" end,
+            SetFont = function() return true end,
+            GetEffectiveScale = function() return 1 end,
+            Click = function(self) if self.scripts.OnClick then self.scripts.OnClick(self, "LeftButton") end end,
+        }
+        return setmetatable(o, { __index = function(_, k)
+            if methods[k] then return methods[k] end
+            -- Only PascalCase names are game methods; our own lowercase fields stay nil.
+            if type(k) ~= "string" or not k:match("^%u") then return nil end
+            if type(k) == "string" and k:match("^Create") then
+                return function(_, ...) local w = widget(k) frames[#frames + 1] = w return w end
+            end
+            if type(k) == "string" and k:match("^Get") then return function() return 100 end end
+            if type(k) == "string" and k:match("^Is") then return function() return false end end
+            if k == "StartMoving" or k == "StopMovingOrSizing" then return function() end end
+            return function() end
+        end })
+    end
+
+    local env = {
+        CreateFrame = function(kind) local w = widget(kind) frames[#frames + 1] = w return w end,
+        UIParent = widget("UIParent"), GameTooltip = widget("GameTooltip"),
+        UISpecialFrames = {}, SlashCmdList = {}, BackdropTemplateMixin = {},
+        tinsert = table.insert, wipe = function(tbl) for k in pairs(tbl) do tbl[k] = nil end return tbl end,
+        date = os.date, print = function(...) printed[#printed + 1] = table.concat({ ... }, " ") end,
+        issecretvalue = function(v) return v == "SECRET" end,
+        GetTime = function() return now end,
+        InCombatLockdown = function() return inCombat end,
+        UnitAffectingCombat = function() return inCombat end,
+        UnitClass = function() return "Warrior", "WARRIOR", 1 end,
+        UnitRace = function() return "Orc", "Orc", 2 end,
+        UnitSex = function() return 2 end,
+        UnitLevel = function() return 58 end,
+        UnitFullName = function() return "Tester", "Realm" end,
+        GetRealmName = function() return "Realm" end,
+        GetBuildInfo = function() return "1.60.1", "71346", "Dec 7 2026", 16001 end,
+        GetLocale = function() return "enUS" end,
+        IsPlayerSpell = function(id) return NAMES[id] ~= nil end,
+        PlaySound = function(id) played[#played + 1] = id return true end,
+        PlaySoundFile = function(id) played[#played + 1] = id return true, 1 end,
+        C_Timer = { After = function(delay, fn) timers[#timers + 1] = fn end },
+        C_Spell = {
+            GetSpellName = function(id) return NAMES[id] end,
+            GetSpellInfo = function(name) local id = KNOWN[name] return id and { spellID = id, name = name } or nil end,
+            GetSpellTexture = function(id) return 12345 end,
+            IsSpellUsable = function(id)
+                if usable[id] == "SECRET" then return "SECRET", "SECRET" end
+                return usable[id] or false, false
+            end,
+        },
+        C_SpellBook = {
+            IsSpellKnown = function(id) return NAMES[id] ~= nil end,
+            GetNumSpellBookSkillLines = function() return 1 end,
+            GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 3 } end,
+            GetSpellBookItemInfo = function(slot)
+                local items = {
+                    { itemType = 1, spellID = 78, name = "Heroic Strike", isPassive = false, iconID = 1 },
+                    { itemType = 1, spellID = 20662, name = "Execute", isPassive = false, iconID = 2 },
+                    { itemType = 1, spellID = 999, name = "Parry", isPassive = true, iconID = 3 },
+                }
+                return items[slot]
+            end,
+        },
+        C_SpellActivationOverlay = { IsSpellOverlayed = function() return false end },
+        Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } },
+    }
+    for k, v in pairs(env) do _G[k] = v end
+
+    local function fire(event, ...)
+        for i = 1, #frames do
+            local f = frames[i]
+            if f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+        end
+    end
+    local function tick(seconds)
+        now = now + seconds
+        for i = 1, #frames do
+            local f = frames[i]
+            if f.scripts.OnUpdate then f.scripts.OnUpdate(f, seconds) end
+        end
+    end
+    local function runTimers()
+        local pending = timers
+        timers = {}
+        for _, fn in ipairs(pending) do fn() end
+    end
+    local function step(label, fn)
+        local ok, err = xpcall(fn, debug.traceback)
+        t.ok(ok, label .. (ok and "" or ("\n   " .. tostring(err))))
+        return ok
+    end
+
+    -- Load every file the TOC lists, in order.
+    local ns = {}
+    step("all addon files load", function()
+        for line in io.lines("ZugAlert/ZugAlert.toc") do
+            if line:match("%.lua$") then
+                local chunk = assert(loadfile("ZugAlert/" .. line:gsub("\\", "/")))
+                chunk("ZugAlert", ns)
+            end
+        end
+    end)
+
+    if not step("login", function()
+        fire("ADDON_LOADED", "ZugAlert")
+        fire("PLAYER_LOGIN")
+    end) then return end
+    t.eq(#ns.Tracker.list, 4, "four warrior skills resolved")
+    t.eq(ns.Tracker.list[1].id, 20662, "execute resolved to the known rank")
+
+    step("a fight: execute becomes usable, alerts once with sound", function()
+        ZugAlertDB.tourSeen = true
+        runTimers()
+        played = {}
+        inCombat = true
+        fire("PLAYER_REGEN_DISABLED")
+        tick(0.2)
+        t.eq(#played, 0, "nothing while execute is not usable")
+        usable[20662] = true
+        tick(0.2)
+        t.eq(#played, 1, "one sound when execute becomes usable")
+        tick(0.2) tick(0.2)
+        t.eq(#played, 1, "no repeat while it stays usable")
+        fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-guid", 20662)
+        tick(0.2)
+        usable[20662] = false
+        tick(0.2)
+        fire("PLAYER_TARGET_CHANGED")
+        usable[20662] = true
+        tick(3)
+        t.eq(#played, 2, "shouts again on a new target")
+        usable[20662] = "SECRET"
+        tick(0.2)
+        usable[20662] = false
+        inCombat = false
+        fire("PLAYER_REGEN_ENABLED")
+        tick(0.2)
+    end)
+
+    step("slash commands", function()
+        for _, cmd in ipairs({ "test", "move", "move", "diag", "bogus", "reset" }) do SlashCmdList.ZUGALERT(cmd) end
+        runTimers()
+        tick(0.2)
+    end)
+
+    step("settings window: every tab opens and refreshes", function()
+        SlashCmdList.ZUGALERT("")
+        for _, name in ipairs(ns.Options.order) do ns.Options.Open(name) end
+        ns.Options.Refresh()
+        ns.SettingsChanged()
+    end)
+
+    step("skills: spellbook, add, move, remove, reset", function()
+        local spells, readable = ns.Options.Skills.Spellbook()
+        t.eq(readable, true, "spellbook readable")
+        t.eq(#spells, 1, "only untracked active spells are offered")
+        t.eq(spells[1].name, "Heroic Strike", "heroic strike offered")
+        KNOWN["Heroic Strike"] = 78
+        ns.Options.Skills.Add(spells[1])
+        t.eq(#ns.Options.Skills.Known(), 5, "added skill is listed")
+        ns.Options.Skills.Move(78, -1)
+        t.eq(ns.Options.Skills.Known()[4].entry.name, "Heroic Strike", "moved up one place")
+        ns.Options.Open("skills")
+        ns.DB.removeSkill(ns.db, 78)
+        ns.SettingsChanged()
+        ns.Options.Open("skills")
+        t.eq(#ns.Options.Skills.Known(), 4, "removed")
+    end)
+
+    step("every look and animation renders", function()
+        for _, look in ipairs(ns.DB.LOOKS) do
+            for _, animation in ipairs(ns.DB.ANIMATIONS) do
+                ns.db.look, ns.db.animation, ns.db.showIcon, ns.db.border = look, animation, true, "gold"
+                ns.SettingsChanged()
+                ns.Alert.Test()
+                runTimers()
+            end
+        end
+        ns.Options.Open("look")
+        ns.Options.Open("sound")
+    end)
+
+    step("tour: every step forwards, back and skip", function()
+        ns.Options.Toggle()
+        ns.Tour.Start()
+        t.eq(ns.Tour.IsRunning(), true, "tour running")
+        t.eq(ns.Alert.IsMoving(), false, "not moving on step 1")
+        for i = 2, ns.Tour.STEP_COUNT do
+            ns.Tour.Go(i)
+            t.eq(ns.Alert.IsMoving(), i == 2, "move mode only on step 2 (step " .. i .. ")")
+        end
+        for i = ns.Tour.STEP_COUNT - 1, 1, -1 do ns.Tour.Go(i) end
+        ns.Tour.Go(2)
+        ns.Tour.Finish(false)
+        t.eq(ns.Alert.IsMoving(), false, "skipping on the move step locks the alert")
+        t.eq(ns.db.tourDone, false, "skip does not mark the tour done")
+        ns.Tour.Start()
+        ns.Tour.Finish(true)
+        t.eq(ns.db.tourDone, true, "finishing marks it done")
+        t.eq(ns.Tour.IsRunning(), false, "tour closed")
+    end)
+
+    step("copy from another character and logout", function()
+        fire("PLAYER_LOGOUT")
+        t.ok(ZugAlertDB.chars["Tester-Realm"] ~= nil, "settings mirrored on logout")
+        ZugAlertDB.chars["Other-Realm"] = { look = "banner", fontSize = 70 }
+        t.eq(ns.OtherCharacters(), { "Other-Realm" }, "other characters listed")
+        ns.CopyFrom("Other-Realm")
+        t.eq(ns.db.look, "banner", "look copied")
+        t.eq(#ns.db.skills, 4, "skills are this class's defaults")
+        ns.Options.Open("general")
+    end)
+
+    t.eq(printed[0], nil, "smoke run finished")
+end

@@ -1,5 +1,6 @@
 -- Test runner: luajit tests/run.lua
 -- Loads the pure addon modules into one fake namespace, then runs tests/*_spec.lua.
+local print = print   -- the smoke test replaces the global
 local PURE = { "DB.lua", "Engine.lua", "Data/Voices.lua", "Sound.lua", "Data/Spells.lua", "Tracker.lua" }
 local SPECS = { "db", "engine", "data", "sound", "tracker" }
 
@@ -52,6 +53,17 @@ for _, name in ipairs(SPECS) do
         current = name
         local ok, err = pcall(function() chunk()(ns, t) end)
         if not ok then record(false, "spec crashed", "\n   " .. tostring(err)) end
+    end
+end
+
+do
+    current = "smoke"
+    local chunk, loadErr = loadfile("tests/smoke.lua")
+    if chunk then
+        local ok, err = pcall(function() chunk()(t) end)
+        if not ok then record(false, "smoke crashed", "\n   " .. tostring(err)) end
+    elseif not tostring(loadErr):find("No such file") then
+        record(false, "smoke does not load", "\n   " .. tostring(loadErr))
     end
 end
 
