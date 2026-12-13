@@ -50,7 +50,7 @@ return function(ns, t)
     t.eq(D.WARRIOR, {
         { id = 5308, name = "Execute", text = "EXECUTE HIM!", on = true, target = true, verified = true },
         { id = 7384, name = "Overpower", text = "OVERPOWER!", on = true, cooldown = 5, target = true, verified = false },
-        { id = 6572, name = "Revenge", text = "REVENGE!", on = true, cooldown = 5, target = false, verified = false },
+        { id = 6572, name = "Revenge", text = "REVENGE!", on = true, cooldown = 5, target = false, verified = true },
         { id = 402927, name = "Victory Rush", text = "VICTORY RUSH!", on = true, cooldown = 30, target = false, verified = false },
     }, "warrior defaults")
     t.eq(#D.MAGE + #D.SHAMAN + #D.DRUID, 0, "mage, shaman and druid start empty")

@@ -4,7 +4,9 @@
 --   cooldown  seconds the alert stays quiet after you cast the skill
 --   target    true when the condition depends on the current target
 --   verified  true once seen working in the WoW: Forever client
--- Only Warrior has been checked in game. The rest comes from the published
+-- Checked in game on 2026-12-13: Execute and Revenge (Revenge stays "usable" for its
+-- whole 5 s cooldown, which the cooldown value here suppresses). Overpower and
+-- Victory Rush have not been seen firing yet. The rest comes from the published
 -- Forever ability data and is marked unverified.
 local ADDON, ns = ...
 
@@ -15,7 +17,7 @@ Spells.defaults = {
     WARRIOR = {
         { id = 5308, name = "Execute", text = "EXECUTE HIM!", on = true, target = true, verified = true },
         { id = 7384, name = "Overpower", text = "OVERPOWER!", on = true, cooldown = 5, target = true, verified = false },
-        { id = 6572, name = "Revenge", text = "REVENGE!", on = true, cooldown = 5, target = false, verified = false },
+        { id = 6572, name = "Revenge", text = "REVENGE!", on = true, cooldown = 5, target = false, verified = true },
         { id = 402927, name = "Victory Rush", text = "VICTORY RUSH!", on = true, cooldown = 30, target = false, verified = false },
     },
     PALADIN = {

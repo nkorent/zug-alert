@@ -45,7 +45,7 @@ From this repository: `scripts/install.sh` (checks syntax, runs the tests, then 
 
 | Class | Skills | Checked in game |
 |---|---|---|
-| Warrior | Execute, Overpower, Revenge, Victory Rush | Execute yes; the others not yet |
+| Warrior | Execute, Overpower, Revenge, Victory Rush | Execute and Revenge yes; Overpower and Victory Rush not yet |
 | Paladin | Hammer of Wrath | no |
 | Hunter | Mongoose Bite, Counterattack | no |
 | Rogue | Riposte | no |
