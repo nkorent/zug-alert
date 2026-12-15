@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Zug Alert
 ## Notes: Shouts when a skill becomes usable.
-## Version: 1.1.1-alpha1
+## Version: 1.1.1
 ## Author: nkorent
 ## X-Website: https://github.com/nkorent/zug-alert
 ## X-License: MIT

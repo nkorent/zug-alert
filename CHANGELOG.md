@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.1-alpha1 — 2026-12-15
+## 1.1.1 — 2026-12-16
 
 - The addon has its own icon (the Zug Alert logo) in the addon list and the addon compartment.
 
