@@ -103,7 +103,7 @@ ns.Options.RegisterTab("general", L["General"], function(parent)
     import:SetPoint("LEFT", export, "RIGHT", 6, 0)
 
     local tour = W.Button(parent, L["Run the tour again"], 150, function()
-        ns.Options.Toggle()
+        ns.Options.Close()
         if ns.Tour then ns.Tour.Start() end
     end)
     tour:SetPoint("BOTTOMLEFT", 0, 4)

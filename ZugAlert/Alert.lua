@@ -310,6 +310,9 @@ function Alert.Init()
         local point, _, relPoint, x, y = self:GetPoint(1)
         if point then ns.db.pos = { point, relPoint, x, y } end
     end)
+    f:SetScript("OnMouseUp", function(_, button)
+        if moving and button == "RightButton" then Alert.SetMoving(false) end
+    end)
 
     main.moveBg = f:CreateTexture(nil, "BACKGROUND", nil, -8)
     main.moveBg:SetPoint("TOPLEFT", -12, 12)
@@ -318,7 +321,7 @@ function Alert.Init()
     main.moveBg:Hide()
     main.moveHint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     main.moveHint:SetPoint("TOP", f, "BOTTOM", 0, -14)
-    main.moveHint:SetText(L["Drag to move"])
+    main.moveHint:SetText(L["Drag to move. Right-click to lock."])
     main.moveHint:Hide()
 
     ApplyPosition()

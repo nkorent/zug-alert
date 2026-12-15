@@ -1,6 +1,8 @@
--- Settings window: shell, tabs, live preview and the small widget kit the tabs
--- use. Widgets are built from plain frames and textures (no Blizzard widget
--- templates), so they do not depend on which templates this client ships.
+-- Settings page: tabs, live preview and the small widget kit the tabs use.
+-- The page lives inside the game's own settings (Options > AddOns > Zug Alert).
+-- Widgets use the game's standard templates so they look like the default
+-- interface; each one falls back to a plain hand-built version when this
+-- client does not ship the template.
 local ADDON, ns = ...
 local L = ns.L
 
@@ -10,7 +12,7 @@ ns.Options = Options
 local W = {}
 Options.widgets = W
 
-local WIDTH, HEIGHT = 580, 600
+local WIDTH, HEIGHT = 620, 630
 Options.PALETTE = {
     { 1, 0.1, 0.1 }, { 1, 0.5, 0 }, { 1, 0.82, 0 }, { 1, 1, 1 },
     { 0.3, 1, 0.3 }, { 0.25, 0.78, 0.92 }, { 0.64, 0.21, 0.93 }, { 1, 0.41, 0.71 },
@@ -20,6 +22,18 @@ local ACCENT = { 1, 0.82, 0 }
 ----------------------------------------------------------------------------
 -- Widget kit
 ----------------------------------------------------------------------------
+
+-- First of the named templates this client can build, or nil.
+local function Templated(kind, parent, ...)
+    for i = 1, select("#", ...) do
+        local ok, frame = pcall(CreateFrame, kind, nil, parent, (select(i, ...)))
+        if ok and frame then return frame end
+    end
+end
+
+local function Click()
+    PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+end
 
 local function Fill(frame, r, g, b, a, layer)
     local tex = frame:CreateTexture(nil, layer or "BACKGROUND")
@@ -63,23 +77,40 @@ function W.Tooltip(frame, text)
 end
 
 function W.Button(parent, label, width, onClick)
-    local b = CreateFrame("Button", nil, parent)
-    b:SetSize(width or 110, 24)
-    b.bg = Fill(b, 0.22, 0.22, 0.24, 1)
-    Outline(b, 0.45, 0.45, 0.48, 1)
-    local hl = b:CreateTexture(nil, "HIGHLIGHT")
-    hl:SetAllPoints()
-    hl:SetColorTexture(1, 1, 1, 0.12)
-    b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    b.label:SetPoint("CENTER")
-    b.label:SetText(label)
+    local b = Templated("Button", parent, "UIPanelButtonTemplate")
+    local native = b ~= nil
+    if native then
+        b:SetSize(width or 110, 22)
+        b:SetText(label)
+        b.label = b:GetFontString() or b.Text
+        if not b.label then
+            b.label = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+            b:SetFontString(b.label)
+            b:SetText(label)
+        end
+    else
+        b = CreateFrame("Button", nil, parent)
+        b:SetSize(width or 110, 24)
+        b.bg = Fill(b, 0.22, 0.22, 0.24, 1)
+        Outline(b, 0.45, 0.45, 0.48, 1)
+        local hl = b:CreateTexture(nil, "HIGHLIGHT")
+        hl:SetAllPoints()
+        hl:SetColorTexture(1, 1, 1, 0.12)
+        b.label = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        b.label:SetPoint("CENTER")
+        b.label:SetText(label)
+    end
     b:SetScript("OnClick", function(self)
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+        Click()
         if onClick then onClick(self) end
     end)
-    function b:SetLabel(text) self.label:SetText(text) end
+    function b:SetLabel(text)
+        if native then self:SetText(text) else self.label:SetText(text) end
+    end
     function b:SetActive(active)
-        if active then
+        if native then
+            if active then self:LockHighlight() else self:UnlockHighlight() end
+        elseif active then
             self.bg:SetColorTexture(0.45, 0.33, 0.05, 1)
             self:SetOutlineColor(ACCENT[1], ACCENT[2], ACCENT[3], 1)
         else
@@ -89,30 +120,66 @@ function W.Button(parent, label, width, onClick)
     end
     function b:SetEnabledLook(enabled)
         self:SetEnabled(enabled)
-        self:SetAlpha(enabled and 1 or 0.4)
+        if not native then self:SetAlpha(enabled and 1 or 0.4) end
+    end
+    return b
+end
+
+-- Small picture buttons from the game's own art: "up", "down", "remove".
+local GLYPHS = {
+    up = { "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Up", "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Down",
+        "Interface\\ChatFrame\\UI-ChatIcon-ScrollUp-Disabled" },
+    down = { "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Up", "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Down",
+        "Interface\\ChatFrame\\UI-ChatIcon-ScrollDown-Disabled" },
+    remove = { "Interface\\Buttons\\UI-GroupLoot-Pass-Up", "Interface\\Buttons\\UI-GroupLoot-Pass-Down" },
+}
+function W.Glyph(parent, kind, onClick)
+    local art = GLYPHS[kind]
+    local b = CreateFrame("Button", nil, parent)
+    b:SetSize(22, 22)
+    b:SetNormalTexture(art[1])
+    b:SetPushedTexture(art[2])
+    if art[3] then b:SetDisabledTexture(art[3]) end
+    b:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    b:SetScript("OnClick", function(self)
+        Click()
+        if onClick then onClick(self) end
+    end)
+    function b:SetEnabledLook(enabled)
+        self:SetEnabled(enabled)
+        if not art[3] then self:SetAlpha(enabled and 1 or 0.4) end
     end
     return b
 end
 
 -- get() -> boolean, set(boolean)
 function W.Checkbox(parent, label, get, set)
-    local c = CreateFrame("Button", nil, parent)
-    c:SetSize(20, 20)
-    Fill(c, 0.08, 0.08, 0.09, 1)
-    Outline(c, 0.5, 0.5, 0.52, 1)
-    c.check = c:CreateTexture(nil, "ARTWORK")
-    c.check:SetPoint("TOPLEFT", 3, -3)
-    c.check:SetPoint("BOTTOMRIGHT", -3, 3)
-    c.check:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    local c = Templated("CheckButton", parent, "UICheckButtonTemplate")
+    local native = c ~= nil
+    if native then
+        c:SetSize(26, 26)
+    else
+        c = CreateFrame("Button", nil, parent)
+        c:SetSize(20, 20)
+        Fill(c, 0.08, 0.08, 0.09, 1)
+        Outline(c, 0.5, 0.5, 0.52, 1)
+        c.check = c:CreateTexture(nil, "ARTWORK")
+        c.check:SetPoint("TOPLEFT", 3, -3)
+        c.check:SetPoint("BOTTOMRIGHT", -3, 3)
+        c.check:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+    end
     if label and label ~= "" then
         c.label = W.Label(c, label)
-        c.label:SetPoint("LEFT", c, "RIGHT", 8, 0)
+        c.label:SetPoint("LEFT", c, "RIGHT", native and 4 or 8, 0)
         c:SetHitRectInsets(0, -(c.label:GetStringWidth() + 8), 0, 0)
     end
-    function c:Refresh() self.check:SetShown(get() and true or false) end
+    function c:Refresh()
+        local on = get() and true or false
+        if native then self:SetChecked(on) else self.check:SetShown(on) end
+    end
     c:SetScript("OnClick", function(self)
         set(not get())
-        PlaySound(SOUNDKIT and SOUNDKIT.IG_MAINMENU_OPTION_CHECKBOX_ON or 856)
+        Click()
         self:Refresh()
     end)
     c:Refresh()
@@ -128,18 +195,22 @@ function W.Slider(parent, label, min, max, step, get, set, format)
     holder.value = W.Label(holder, "", "GameFontHighlightSmall")
     holder.value:SetPoint("TOPRIGHT")
 
-    local s = CreateFrame("Slider", nil, holder)
+    local s = Templated("Slider", holder, "MinimalSliderTemplate", "UISliderTemplate")
+    if not s then
+        s = CreateFrame("Slider", nil, holder)
+        local track = s:CreateTexture(nil, "BACKGROUND")
+        track:SetPoint("LEFT") track:SetPoint("RIGHT") track:SetHeight(4)
+        track:SetColorTexture(0.3, 0.3, 0.32, 1)
+        local thumb = s:CreateTexture(nil, "ARTWORK")
+        thumb:SetSize(10, 16)
+        thumb:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
+        s:SetThumbTexture(thumb)
+    end
     s:SetOrientation("HORIZONTAL")
+    s:ClearAllPoints()
     s:SetPoint("BOTTOMLEFT")
     s:SetPoint("BOTTOMRIGHT")
     s:SetHeight(16)
-    local track = s:CreateTexture(nil, "BACKGROUND")
-    track:SetPoint("LEFT") track:SetPoint("RIGHT") track:SetHeight(4)
-    track:SetColorTexture(0.3, 0.3, 0.32, 1)
-    local thumb = s:CreateTexture(nil, "ARTWORK")
-    thumb:SetSize(10, 16)
-    thumb:SetColorTexture(ACCENT[1], ACCENT[2], ACCENT[3], 1)
-    s:SetThumbTexture(thumb)
     s:SetMinMaxValues(min, max)
     s:SetValueStep(step)
     if s.SetObeyStepOnDrag then s:SetObeyStepOnDrag(true) end
@@ -196,6 +267,40 @@ function W.Dropdown(parent, label, width, items, get, set)
         holder.label = W.Label(holder, label, "GameFontNormalSmall")
         holder.label:SetPoint("TOPLEFT")
     end
+    local function list()
+        return type(items) == "function" and items() or items
+    end
+    local function same(a, b2)
+        if type(a) == "table" and type(b2) == "table" then return a.kind == b2.kind and a.id == b2.id end
+        return a == b2
+    end
+
+    -- The game's own dropdown, when this client has it.
+    local native = Templated("DropdownButton", holder, "WowStyle1DropdownTemplate")
+    if native and native.SetupMenu then
+        native:SetWidth(width)
+        native:SetPoint("BOTTOMLEFT")
+        if native.SetDefaultText then native:SetDefaultText("") end
+        local ok = pcall(native.SetupMenu, native, function(_, root)
+            local entries = list()
+            if #entries > 14 and root.SetScrollMode then root:SetScrollMode(14 * 20) end
+            for _, item in ipairs(entries) do
+                root:CreateRadio(item.text, function(value) return same(value, get()) end, function(value)
+                    set(value)
+                    return MenuResponse and MenuResponse.Close or nil
+                end, item.value)
+            end
+        end)
+        if ok then
+            function holder:Refresh()
+                if native.GenerateMenu then native:GenerateMenu() end
+            end
+            holder:Refresh()
+            return holder
+        end
+    end
+    if native then native:Hide() end
+
     local b = W.Button(holder, "", width)
     b:SetPoint("BOTTOMLEFT")
     b.label:ClearAllPoints()
@@ -207,13 +312,6 @@ function W.Dropdown(parent, label, width, items, get, set)
     arrow:SetPoint("RIGHT", -6, 0)
     arrow:SetText("v")
 
-    local function list()
-        return type(items) == "function" and items() or items
-    end
-    local function same(a, b2)
-        if type(a) == "table" and type(b2) == "table" then return a.kind == b2.kind and a.id == b2.id end
-        return a == b2
-    end
     function holder:Refresh()
         local current = get()
         local text = ""
@@ -286,15 +384,18 @@ end
 
 -- get() -> text, set(text)
 function W.EditBox(parent, width, get, set, maxLetters)
-    local e = CreateFrame("EditBox", nil, parent)
+    local e = Templated("EditBox", parent, "InputBoxTemplate")
+    if not e then
+        e = CreateFrame("EditBox", nil, parent)
+        e:SetTextInsets(6, 6, 0, 0)
+        Fill(e, 0.06, 0.06, 0.07, 1)
+        Outline(e, 0.4, 0.4, 0.42, 1)
+    end
     e:SetSize(width, 22)
     e:SetAutoFocus(false)
     e:EnableMouse(true)
     e:SetFontObject("GameFontHighlightSmall")
-    e:SetTextInsets(6, 6, 0, 0)
     e:SetMaxLetters(maxLetters or 40)
-    Fill(e, 0.06, 0.06, 0.07, 1)
-    Outline(e, 0.4, 0.4, 0.42, 1)
     local function commit(self)
         local text = self:GetText()
         if text ~= get() then set(text) end
@@ -365,32 +466,56 @@ function W.Swatches(parent, label, palette, get, set)
     return holder
 end
 
--- A mouse-wheel scrolled area. Returns the scroll frame; put content in .content
--- and call :SetContentHeight(h) after laying it out.
+-- A scrolled area, with the game's scroll bar when this client has it.
+-- Returns a holder to anchor; put content in .content and call
+-- :SetContentHeight(h) after laying it out.
 function W.Scroll(parent)
-    local scroll = CreateFrame("ScrollFrame", nil, parent)
-    local content = CreateFrame("Frame", nil, scroll)
+    local holder = CreateFrame("Frame", nil, parent)
+    local scroll = Templated("ScrollFrame", holder, "UIPanelScrollFrameTemplate")
+    local native = scroll ~= nil
+    local content
+    if native then
+        scroll.scrollBarHideable = true
+    else
+        scroll = CreateFrame("ScrollFrame", nil, holder)
+        scroll:EnableMouseWheel(true)
+        scroll:SetScript("OnMouseWheel", function(self, delta)
+            local range = math.max(0, content:GetHeight() - self:GetHeight())
+            self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * 40)))
+        end)
+    end
+    scroll:SetPoint("TOPLEFT")
+    scroll:SetPoint("BOTTOMRIGHT", native and -26 or 0, 0)   -- room for the scroll bar
+    content = CreateFrame("Frame", nil, scroll)
     content:SetSize(10, 10)
     scroll:SetScrollChild(content)
-    scroll.content = content
-    scroll:EnableMouseWheel(true)
-    scroll:SetScript("OnMouseWheel", function(self, delta)
-        local range = math.max(0, content:GetHeight() - self:GetHeight())
-        self:SetVerticalScroll(math.max(0, math.min(range, self:GetVerticalScroll() - delta * 40)))
-    end)
-    scroll:SetScript("OnSizeChanged", function(self, width) content:SetWidth(width) end)
-    function scroll:SetContentHeight(height)
-        content:SetWidth(self:GetWidth())
+    holder.content = content
+    scroll:HookScript("OnSizeChanged", function(_, width) content:SetWidth(width) end)
+    function holder:SetContentHeight(height)
+        content:SetWidth(scroll:GetWidth())
         content:SetHeight(math.max(height, 1))
-        local range = math.max(0, height - self:GetHeight())
-        if self:GetVerticalScroll() > range then self:SetVerticalScroll(range) end
+        local range = math.max(0, height - scroll:GetHeight())
+        if scroll:GetVerticalScroll() > range then scroll:SetVerticalScroll(range) end
     end
-    return scroll
+    function holder:SetVerticalScroll(offset)
+        scroll:SetVerticalScroll(offset)
+    end
+    return holder
 end
 
--- Yes/No question inside our own small dialog.
+-- Yes/No question: the game's own popup, or our small dialog without it.
 local confirm
 function W.Confirm(text, onYes)
+    if StaticPopupDialogs and StaticPopup_Show then
+        local dialog = StaticPopupDialogs.ZUGALERT_CONFIRM or {
+            text = "%s", button1 = YES or L["Yes"], button2 = NO or L["No"],
+            timeout = 0, whileDead = true, hideOnEscape = true, preferredIndex = 3,
+        }
+        dialog.OnAccept = function() onYes() end
+        StaticPopupDialogs.ZUGALERT_CONFIRM = dialog
+        StaticPopup_Show("ZUGALERT_CONFIRM", text)
+        return
+    end
     if not confirm then
         confirm = CreateFrame("Frame", nil, UIParent)
         confirm:SetFrameStrata("FULLSCREEN_DIALOG")
@@ -417,10 +542,15 @@ function W.Confirm(text, onYes)
 end
 
 ----------------------------------------------------------------------------
--- Window
+-- Page
 ----------------------------------------------------------------------------
 
-local window, preview, activeTab
+-- root holds everything and is shown inside `panel`, the page the game's
+-- settings give us. `window` is a spare frame of our own, used only when the
+-- game's settings cannot be opened.
+local root, preview, activeTab
+local panel, category, window
+local reopenAfterMove = false
 
 -- buildFn(parent) creates the tab's content once and returns refresh().
 function Options.RegisterTab(name, title, buildFn)
@@ -436,7 +566,7 @@ local function SelectTab(name)
         tab.button:SetActive(tabName == name)
         if tabName == name then
             if not tab.frame then
-                tab.frame = CreateFrame("Frame", nil, window.body)
+                tab.frame = CreateFrame("Frame", nil, root.body)
                 tab.frame:SetAllPoints()
                 tab.refresh = tab.build(tab.frame)
             end
@@ -448,60 +578,54 @@ local function SelectTab(name)
     end
 end
 
+function Options.IsShown()
+    return root ~= nil and root:IsVisible() and true or false
+end
+
 function Options.Refresh()
-    if not window or not window:IsShown() then return end
+    if not Options.IsShown() then return end
     preview:Restyle()
     local tab = Options.tabs[activeTab]
     if tab and tab.refresh then tab.refresh() end
 end
 
-local function Build()
-    window = CreateFrame("Frame", "ZugAlertOptionsFrame", UIParent)
-    window:SetSize(WIDTH, HEIGHT)
-    window:SetPoint("CENTER")
-    window:SetFrameStrata("DIALOG")
-    window:SetMovable(true)
-    window:SetClampedToScreen(true)
-    window:EnableMouse(true)
-    window:RegisterForDrag("LeftButton")
-    window:SetScript("OnDragStart", window.StartMoving)
-    window:SetScript("OnDragStop", window.StopMovingOrSizing)
-    window:SetScript("OnHide", function()
-        W.ClosePopup()
-        if ns.Alert.IsMoving() and not (ns.Tour and ns.Tour.IsRunning()) then ns.Alert.SetMoving(false) end
-    end)
-    Fill(window, 0.07, 0.07, 0.08, 0.96)
-    Outline(window, 0.5, 0.5, 0.52, 1)
-    tinsert(UISpecialFrames, "ZugAlertOptionsFrame")
+function Options.Close()
+    W.ClosePopup()
+    if window and window:IsShown() then window:Hide() end
+    if panel and panel:IsVisible() and SettingsPanel then
+        if HideUIPanel then HideUIPanel(SettingsPanel) else SettingsPanel:Hide() end
+    end
+end
 
-    local title = W.Label(window, "Zug Alert", "GameFontNormalLarge")
-    title:SetPoint("TOPLEFT", 16, -14)
+local function BuildRoot()
+    root = CreateFrame("Frame")
 
-    local close = W.Button(window, "X", 24, function() window:Hide() end)
-    close:SetPoint("TOPRIGHT", -10, -10)
-    local tour = W.Button(window, L["Tour"], 70, function()
-        window:Hide()
+    local title = W.Label(root, "Zug Alert", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -12)
+
+    local tour = W.Button(root, L["Tour"], 80, function()
+        Options.Close()
         if ns.Tour then ns.Tour.Start() end
     end)
-    tour:SetPoint("RIGHT", close, "LEFT", -6, 0)
+    tour:SetPoint("TOPRIGHT", -16, -8)
 
     -- Tabs
     local previous
     for _, name in ipairs(Options.order) do
         local tab = Options.tabs[name]
-        tab.button = W.Button(window, tab.title, 100, function() SelectTab(name) end)
+        tab.button = W.Button(root, tab.title, 100, function() SelectTab(name) end)
         if previous then
             tab.button:SetPoint("LEFT", previous, "RIGHT", 6, 0)
         else
-            tab.button:SetPoint("TOPLEFT", 16, -44)
+            tab.button:SetPoint("TOPLEFT", 16, -38)
         end
         previous = tab.button
     end
 
     -- Live preview
-    local strip = CreateFrame("Frame", nil, window)
-    strip:SetPoint("TOPLEFT", 16, -78)
-    strip:SetPoint("TOPRIGHT", -16, -78)
+    local strip = CreateFrame("Frame", nil, root)
+    strip:SetPoint("TOPLEFT", 16, -68)
+    strip:SetPoint("TOPRIGHT", -16, -68)
     strip:SetHeight(84)
     strip:SetClipsChildren(true)
     Fill(strip, 0.02, 0.02, 0.03, 1)
@@ -518,51 +642,100 @@ local function Build()
     end)
     test:SetPoint("TOPRIGHT", -8, -12)
     W.Tooltip(test, L["Plays the alert with sound, exactly as it will appear in combat."])
+    -- The settings cover the middle of the screen, so moving closes them and
+    -- locking the alert (right-click on it) brings them back.
     local move = W.Button(strip, L["Move"], 84, function()
-        ns.Alert.SetMoving(not ns.Alert.IsMoving())
+        local on = not ns.Alert.IsMoving()
+        reopenAfterMove = on
+        ns.Alert.SetMoving(on)
+        if on then Options.Close() end
     end)
     move:SetPoint("TOP", test, "BOTTOM", 0, -8)
-    W.Tooltip(move, L["Shows the alert on screen so you can drag it. Click again to lock it."])
+    W.Tooltip(move, L["Closes the settings and shows the alert so you can drag it. Right-click the alert to lock it."])
     ns.On("MOVE_MODE", function(on)
         move:SetLabel(on and L["Lock"] or L["Move"])
         move:SetActive(on)
+        if not on and reopenAfterMove then
+            reopenAfterMove = false
+            if not (ns.Tour and ns.Tour.IsRunning()) then Options.Open() end
+        end
     end)
 
-    window.body = CreateFrame("Frame", nil, window)
-    window.body:SetPoint("TOPLEFT", 16, -174)
-    window.body:SetPoint("BOTTOMRIGHT", -16, 14)
+    root.body = CreateFrame("Frame", nil, root)
+    root.body:SetPoint("TOPLEFT", 16, -162)
+    root.body:SetPoint("BOTTOMRIGHT", -16, 10)
 
     ns.On("SETTINGS_CHANGED", function()
-        if window:IsShown() then preview:Restyle() end
+        if Options.IsShown() then preview:Restyle() end
     end)
-    window:Hide()
 end
 
-function Options.Open(tabName)
-    if not window then Build() end
-    window:Show()
-    SelectTab(tabName or activeTab or Options.order[1])
+-- Puts the page into `host` and brings it up to date.
+local function Present(host, top)
+    if not root then BuildRoot() end
+    if window and host ~= window then window:Hide() end
+    root:SetParent(host)
+    root:ClearAllPoints()
+    root:SetPoint("TOPLEFT", host, "TOPLEFT", 0, -(top or 0))
+    root:SetPoint("BOTTOMRIGHT", host, "BOTTOMRIGHT", 0, 0)
+    root:Show()
+    SelectTab(activeTab or Options.order[1])
     preview:Restyle()
 end
 
+local function BuildWindow()
+    window = CreateFrame("Frame", "ZugAlertOptionsFrame", UIParent)
+    window:SetSize(WIDTH, HEIGHT)
+    window:SetPoint("CENTER")
+    window:SetFrameStrata("DIALOG")
+    window:SetMovable(true)
+    window:SetClampedToScreen(true)
+    window:EnableMouse(true)
+    window:RegisterForDrag("LeftButton")
+    window:SetScript("OnDragStart", window.StartMoving)
+    window:SetScript("OnDragStop", window.StopMovingOrSizing)
+    window:SetScript("OnHide", W.ClosePopup)
+    Fill(window, 0.07, 0.07, 0.08, 0.96)
+    Outline(window, 0.5, 0.5, 0.52, 1)
+    tinsert(UISpecialFrames, "ZugAlertOptionsFrame")
+    local close = W.Button(window, "X", 24, function() window:Hide() end)
+    close:SetPoint("TOPRIGHT", -6, -4)
+end
+
+-- Opens the page in the game's settings. Our own window is used only when the
+-- game's settings are missing or refuse to open (as they can in combat).
+function Options.Open(tabName)
+    if tabName then activeTab = tabName end
+    if category and not (window and window:IsShown()) then
+        pcall(Settings.OpenToCategory, category.GetID and category:GetID() or category.ID)
+        if panel:IsVisible() then
+            Present(panel)
+            return
+        end
+    end
+    if not window then BuildWindow() end
+    window:Show()
+    Present(window, 28)
+end
+
 function Options.Toggle()
-    if window and window:IsShown() then window:Hide() else Options.Open() end
+    if Options.IsShown() then Options.Close() else Options.Open() end
 end
 
-function Options.IsShown()
-    return window ~= nil and window:IsShown()
-end
-
--- Entry in the game's own AddOns settings list.
+-- Our page in the game's own AddOns settings list.
 local loader = CreateFrame("Frame")
 loader:RegisterEvent("PLAYER_LOGIN")
 loader:SetScript("OnEvent", function()
-    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
-    local panel = CreateFrame("Frame")
-    local text = W.Label(panel, L["Zug Alert has its own settings window."], "GameFontHighlight")
-    text:SetPoint("TOPLEFT", 16, -16)
-    local open = W.Button(panel, L["Open Zug Alert"], 160, function() Options.Open() end)
-    open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
-    local ok, category = pcall(Settings.RegisterCanvasLayoutCategory, panel, "Zug Alert")
-    if ok and category then pcall(Settings.RegisterAddOnCategory, category) end
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory
+        and Settings.OpenToCategory) then return end
+    local page = CreateFrame("Frame")
+    page:Hide()
+    local function nothing() end
+    page.OnCommit, page.OnDefault, page.OnRefresh = nothing, nothing, nothing
+    local ok, registered = pcall(Settings.RegisterCanvasLayoutCategory, page, "Zug Alert")
+    if not (ok and registered) then return end
+    pcall(Settings.RegisterAddOnCategory, registered)
+    panel, category = page, registered
+    page:SetScript("OnShow", function() Present(page) end)
+    page:SetScript("OnHide", W.ClosePopup)
 end)

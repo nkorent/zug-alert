@@ -190,25 +190,25 @@ local function BuildRow(parent, refresh)
     end)
     row.sound:SetPoint("LEFT", 346, 0)
 
-    row.up = W.Button(row, "^", 20, function()
+    row.up = W.Glyph(row, "up", function()
         Skills.Move(key(), -1)
         ns.SettingsChanged()
         refresh()
     end)
-    row.up:SetPoint("LEFT", 464, 0)
+    row.up:SetPoint("LEFT", 462, 0)
     W.Tooltip(row.up, L["Higher in the list wins when several skills are usable at once."])
-    row.down = W.Button(row, "v", 20, function()
+    row.down = W.Glyph(row, "down", function()
         Skills.Move(key(), 1)
         ns.SettingsChanged()
         refresh()
     end)
     row.down:SetPoint("LEFT", 486, 0)
-    row.remove = W.Button(row, "X", 20, function()
+    row.remove = W.Glyph(row, "remove", function()
         ns.DB.removeSkill(ns.db, key())
         ns.SettingsChanged()
         refresh()
     end)
-    row.remove:SetPoint("LEFT", 512, 0)
+    row.remove:SetPoint("LEFT", 510, 0)
     W.Tooltip(row.remove, L["Remove this skill"])
 
     function row:Set(item)
@@ -226,18 +226,35 @@ local function BuildRow(parent, refresh)
     return row
 end
 
--- The list of spells to add. Shown over the tab while picking.
+-- The list of spells to add. Takes the tab's place while picking: everything
+-- else in `parent` is hidden until the picker closes.
 local function BuildPicker(parent, onDone)
     local picker = CreateFrame("Frame", nil, parent)
     picker:SetAllPoints()
-    picker:SetFrameLevel(parent:GetFrameLevel() + 20)
     picker:EnableMouse(true)
-    W.Fill(picker, 0.07, 0.07, 0.08, 1)
     picker:Hide()
+
+    local covered = {}
+    local function cover()
+        for _, group in ipairs({ { parent:GetChildren() }, { parent:GetRegions() } }) do
+            for _, piece in ipairs(group) do
+                if type(piece) == "table" and piece ~= picker and piece:IsShown() then
+                    piece:Hide()
+                    covered[#covered + 1] = piece
+                end
+            end
+        end
+    end
+    local function close()
+        picker:Hide()
+        for _, piece in ipairs(covered) do piece:Show() end
+        covered = {}
+        onDone()
+    end
 
     local title = W.Label(picker, L["Add a skill"], "GameFontNormal")
     title:SetPoint("TOPLEFT", 0, -2)
-    local back = W.Button(picker, L["Back"], 70, function() picker:Hide() onDone() end)
+    local back = W.Button(picker, L["Back"], 70, close)
     back:SetPoint("TOPRIGHT", 0, 0)
 
     local filter = ""
@@ -284,10 +301,7 @@ local function BuildPicker(parent, onDone)
                 row.icon:SetTexture(spell.icon)
                 row.name:SetText(spell.name)
                 row:SetScript("OnClick", function()
-                    ns.Options.Skills.Add(spell, function()
-                        picker:Hide()
-                        onDone()
-                    end)
+                    ns.Options.Skills.Add(spell, close)
                 end)
                 row:Show()
             end
@@ -308,6 +322,7 @@ local function BuildPicker(parent, onDone)
         filter = ""
         search:SetText("")
         scroll:SetVerticalScroll(0)
+        if not self:IsShown() then cover() end
         self:Show()
         draw()
     end

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Settings now live inside the game's own settings (Options > AddOns > Zug Alert) instead of a
+  separate window. `/zug` and the addon compartment button open that page.
+- Buttons, checkboxes, sliders, dropdowns, text boxes, scroll bars and confirmation prompts use
+  the game's standard look.
+- "Move" closes the settings so the alert can be dragged; right-click the alert to lock it and
+  return to the settings.
+
 ## 1.0.0 — 2026-12-13
 
 First release, for World of Warcraft: Forever (1.60.1).

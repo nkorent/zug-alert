@@ -2,7 +2,11 @@
 -- login, a fight, the settings window and the tour. It cannot prove the real
 -- game behaves the same, but it catches plain Lua mistakes (nil calls, wrong
 -- load order, typos) in the code the unit tests do not reach.
-return function(t)
+-- plain = true runs it on a client without the standard widget templates and
+-- without the game's settings panel, so the hand-built fallbacks are walked too.
+return function(t, plain)
+    _G.ZugAlertDB, _G.ZugAlertCharDB = nil, nil
+    local settingsPage
     local frames, timers, played, printed = {}, {}, {}, {}
     local lastFont
     local now, inCombat = 100, false
@@ -26,6 +30,11 @@ return function(t)
             Hide = function(self) self.shown = false end,
             SetShown = function(self, v) self.shown = v and true or false end,
             IsShown = function(self) return self.shown end,
+            IsVisible = function(self) return self.shown end,
+            GetFontString = function(self)
+                self.fontString = self.fontString or widget("FontString")
+                return self.fontString
+            end,
             SetText = function(self, v) self.text = v end,
             GetText = function(self) return self.text or "" end,
             SetValue = function(self, v)
@@ -54,7 +63,13 @@ return function(t)
     end
 
     local env = {
-        CreateFrame = function(kind) local w = widget(kind) frames[#frames + 1] = w return w end,
+        CreateFrame = function(kind, _, _, template)
+            if plain and template and template ~= "BackdropTemplate" then error("no such template: " .. template) end
+            local w = widget(kind)
+            w.template = template
+            frames[#frames + 1] = w
+            return w
+        end,
         UIParent = widget("UIParent"), GameTooltip = widget("GameTooltip"),
         UISpecialFrames = {}, SlashCmdList = {}, BackdropTemplateMixin = {},
         tinsert = table.insert, wipe = function(tbl) for k in pairs(tbl) do tbl[k] = nil end return tbl end,
@@ -104,6 +119,21 @@ return function(t)
         Enum = { SpellBookSpellBank = { Player = 0 }, SpellBookItemType = { Spell = 1 } },
     }
     for k, v in pairs(env) do _G[k] = v end
+    -- The game's settings panel: registering a page, and opening it shows the page.
+    _G.Settings = not plain and {
+        RegisterCanvasLayoutCategory = function(page)
+            settingsPage = page
+            return { GetID = function() return 7 end }
+        end,
+        RegisterAddOnCategory = function() end,
+        OpenToCategory = function(id)
+            assert(id == 7, "opened with the registered category id")
+            settingsPage.shown = true
+            if settingsPage.scripts.OnShow then settingsPage.scripts.OnShow(settingsPage) end
+        end,
+    } or nil
+    _G.SettingsPanel = not plain and widget("SettingsPanel") or nil
+    _G.HideUIPanel = function() if settingsPage then settingsPage.shown = false end end
 
     local function fire(event, ...)
         for i = 1, #frames do
@@ -242,12 +272,39 @@ return function(t)
         tick(0.2)
     end)
 
-    step("settings window: every tab opens and refreshes", function()
+    step("settings page: every tab opens and refreshes", function()
         SlashCmdList.ZUGALERT("")
         for _, name in ipairs(ns.Options.order) do ns.Options.Open(name) end
         ns.Options.Refresh()
         ns.SettingsChanged()
     end)
+    t.eq(ns.Options.IsShown(), true, "settings are open")
+    if plain then
+        t.eq(settingsPage, nil, "no settings panel: our own window is used")
+    else
+        t.eq(settingsPage ~= nil and settingsPage.shown, true, "shown inside the game's settings page")
+        local native = 0
+        for _, f in ipairs(frames) do
+            if f.template == "UIPanelButtonTemplate" or f.template == "UICheckButtonTemplate" then native = native + 1 end
+        end
+        t.ok(native > 10, "buttons and checkboxes use the game's templates")
+
+        step("move closes the settings, right-click on the alert locks and reopens them", function()
+            local moveButton, alertFrame
+            for _, f in ipairs(frames) do
+                if f.template == "UIPanelButtonTemplate" and f.text == "Move" then moveButton = f end
+                if f.scripts.OnMouseUp and f.scripts.OnDragStart then alertFrame = f end
+            end
+            moveButton:Click()
+            t.eq(ns.Alert.IsMoving(), true, "move mode on")
+            t.eq(settingsPage.shown, false, "settings closed while moving")
+            alertFrame.scripts.OnMouseUp(alertFrame, "LeftButton")
+            t.eq(ns.Alert.IsMoving(), true, "left click does not lock")
+            alertFrame.scripts.OnMouseUp(alertFrame, "RightButton")
+            t.eq(ns.Alert.IsMoving(), false, "right-click locks the alert")
+            t.eq(settingsPage.shown, true, "settings come back after locking")
+        end)
+    end
 
     step("skills: spellbook, add, move, remove, reset", function()
         local spells, readable = ns.Options.Skills.Spellbook()

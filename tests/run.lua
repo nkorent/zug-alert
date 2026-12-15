@@ -62,6 +62,10 @@ do
     if chunk then
         local ok, err = pcall(function() chunk()(t) end)
         if not ok then record(false, "smoke crashed", "\n   " .. tostring(err)) end
+        -- Again on a client without widget templates or a settings panel.
+        current = "smoke (plain)"
+        ok, err = pcall(function() chunk()(t, true) end)
+        if not ok then record(false, "smoke crashed", "\n   " .. tostring(err)) end
     elseif not tostring(loadErr):find("No such file") then
         record(false, "smoke does not load", "\n   " .. tostring(loadErr))
     end
