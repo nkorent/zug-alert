@@ -1,14 +1,14 @@
 ## Interface: 16001
 ## Title: Zug Alert
 ## Notes: Shouts when a skill becomes usable.
-## Version: 1.1.0
+## Version: 1.1.1-alpha1
 ## Author: nkorent
 ## X-Website: https://github.com/nkorent/zug-alert
 ## X-License: MIT
 ## X-Curse-Project-ID: 1872882
 ## SavedVariables: ZugAlertDB
 ## SavedVariablesPerCharacter: ZugAlertCharDB
-## IconTexture: Interface\Icons\Ability_Warrior_WarCry
+## IconTexture: Interface\AddOns\ZugAlert\Media\icon.tga
 ## AddonCompartmentFunc: ZugAlert_OnCompartmentClick
 
 DB.lua
