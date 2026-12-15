@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 — 2026-12-15
 
 - Settings now live inside the game's own settings (Options > AddOns > Zug Alert) instead of a
   separate window. `/zug` and the addon compartment button open that page.
