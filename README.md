@@ -25,11 +25,6 @@ works the same way for any skill that is only usable under a condition.
 - Per-class default skills; add any skill from your spellbook, reorder, remove, reset.
 - A first-run tour that shows the alert, then walks you through the setup.
 
-## Install
-
-Copy the `ZugAlert` folder into `World of Warcraft/_forever_/Interface/AddOns/`.
-From this repository: `scripts/install.sh` (checks syntax, runs the tests, then copies).
-
 ## Commands
 
 | Command | |
@@ -43,7 +38,7 @@ From this repository: `scripts/install.sh` (checks syntax, runs the tests, then 
 
 ## Default skills
 
-| Class | Skills | Checked in game |
+| Class | Skills | Seen working in the game |
 |---|---|---|
 | Warrior | Execute, Overpower, Revenge, Victory Rush | Execute and Revenge yes; Overpower and Victory Rush not yet |
 | Paladin | Hammer of Wrath | no |
@@ -53,7 +48,9 @@ From this repository: `scripts/install.sh` (checks syntax, runs the tests, then 
 | Priest | Divine Grace (off by default) | no |
 | Mage, Shaman, Druid | none: add your own | |
 
-Unchecked defaults come from published Forever ability data and show a `?` in the skill list.
+"No" means nobody has yet watched that alert fire on a real character: the skill is taken from
+published Forever ability data and should work, but is untested. Such skills show a `?` in the
+skill list.
 Skyborne voices are a best guess: the race's internal name has not been confirmed.
 
 ## How it knows
