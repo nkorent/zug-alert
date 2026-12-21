@@ -10,6 +10,11 @@ function ns.plain(v)
     return v
 end
 
+-- Whether a value is one the game hides (for diagnostics only).
+function ns.secret(v)
+    return issecret ~= nil and issecret(v) and true or false
+end
+
 -- Localization: English text is the key.
 ns.L = setmetatable({}, { __index = function(_, key) return key end })
 local L = ns.L
@@ -145,8 +150,8 @@ SlashCmdList.ZUGALERT = function(msg)
         end
     elseif msg == "tour" then
         if ns.Tour then ns.Tour.Start() end
-    elseif msg == "diag" then
-        ns.Diag.run()
+    elseif msg == "diag" or msg:match("^diag%s") then
+        ns.Diag.run(tonumber(msg:match("^diag%s+(%d+)")))
     elseif msg == "reset" then
         ns.ResetEverything()
         ns.Alert.ResetPosition()

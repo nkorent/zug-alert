@@ -272,6 +272,23 @@ return function(t, plain)
         tick(0.2)
     end)
 
+    step("diag names hidden values and records the alert", function()
+        SlashCmdList.ZUGALERT("diag 20")
+        fire("PLAYER_REGEN_DISABLED")
+        usable[20662] = "SECRET"
+        tick(0.3)
+        usable[20662] = true
+        tick(0.3)
+        local text = table.concat(ZugAlertDB.diag, "\n")
+        t.ok(text:find("recording", 1, true) == nil, "log holds data lines only")
+        t.ok(text:find("HIDDEN/HIDDEN", 1, true) ~= nil, "a hidden value is logged as HIDDEN")
+        t.ok(text:find("alert show", 1, true) ~= nil, "showing the alert is logged")
+        t.ok(text:find("zone type=", 1, true) ~= nil, "zone type is logged")
+        usable[20662] = false
+        fire("PLAYER_REGEN_ENABLED")
+        tick(3)
+    end)
+
     step("settings page: every tab opens and refreshes", function()
         SlashCmdList.ZUGALERT("")
         for _, name in ipairs(ns.Options.order) do ns.Options.Open(name) end

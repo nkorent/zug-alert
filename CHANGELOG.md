@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2-alpha1 — 2026-12-21
+
+- `/zug diag` records more, to track down alerts that do not fire in PvP: values the game hides,
+  modifier keys, target and combat changes, zone type, and whether the alert was really shown.
+- `/zug diag 20` records for 20 minutes (up to 30).
+
 ## 1.1.1 — 2026-12-16
 
 - The addon has its own icon (the Zug Alert logo) in the addon list and the addon compartment.

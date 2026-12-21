@@ -365,6 +365,11 @@ function Alert.Start(entry, spellId, dimmed)
     if not dimmed then Flash() end
 end
 
+-- For diagnostics: is the alert frame really on screen, and how opaque.
+function Alert.State()
+    return main.frame:IsVisible(), main.frame:GetEffectiveAlpha()
+end
+
 function Alert.Stop()
     current = nil
     if moving or testing then return end

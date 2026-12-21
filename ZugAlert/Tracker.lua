@@ -106,6 +106,7 @@ function Tracker.rebuild()
         if name then byName[name] = item end
     end
     if sig ~= signature then
+        if ns.Diag and ns.Diag.active then ns.Diag.note("skill list changed: " .. sig) end
         signature = sig
         ns.engine:setSkills(list)
         ns.engine:setCombat(GetTime(), ns.plain(UnitAffectingCombat("player")) and true or false)
@@ -135,11 +136,16 @@ local function Sample(now)
     local overlay = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
     local diag = ns.Diag and ns.Diag.active
     for _, item in ipairs(Tracker.list) do
-        local usable, noPower = C_Spell.IsSpellUsable(item.id)
-        usable, noPower = ns.plain(usable), ns.plain(noPower)
-        local glow = overlay and ns.plain(overlay(item.id)) or nil
+        local rawUsable, rawNoPower = C_Spell.IsSpellUsable(item.id)
+        local usable, noPower = ns.plain(rawUsable), ns.plain(rawNoPower)
+        local rawGlow
+        if overlay then rawGlow = overlay(item.id) end
+        local glow = ns.plain(rawGlow) or nil
         ns.engine:sample(now, item.id, usable, noPower, glow)
-        if diag then ns.Diag.sample(item, usable, noPower, glow) end
+        if diag then
+            ns.Diag.sample(item, usable, noPower, glow,
+                ns.secret(rawUsable), ns.secret(rawNoPower), ns.secret(rawGlow))
+        end
     end
 end
 
@@ -153,6 +159,7 @@ local function Display(now)
             shownId, shownStart = view.id, view.startedAt
             local item = byId[view.id]
             ns.Alert.Start(item.entry, view.id, view.dimmed)
+            if ns.Diag and ns.Diag.active then ns.Diag.shown(item, true) end
             for _, ev in ipairs(events) do
                 if ev.type == "start" and ev.id == view.id and ev.sound then
                     if ns.DB.soundAllowed(ns.db, group) then ns.Sound.play(item.entry.sound) end
@@ -163,6 +170,7 @@ local function Display(now)
     elseif shownId then
         shownId, shownStart = nil, nil
         ns.Alert.Stop()
+        if ns.Diag and ns.Diag.active then ns.Diag.shown(nil, false) end
     end
 end
 
@@ -178,6 +186,7 @@ function Tracker.start()
     frame:RegisterEvent("GROUP_ROSTER_UPDATE")
     frame:SetScript("OnEvent", function(_, event, _, _, spellId)
         local now = GetTime()
+        if ns.Diag and ns.Diag.active and event ~= "UNIT_SPELLCAST_SUCCEEDED" then ns.Diag.note("event " .. event) end
         if event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "GROUP_ROSTER_UPDATE" then
             ReadSurroundings()
         elseif event == "SPELLS_CHANGED" then
@@ -206,6 +215,9 @@ function Tracker.start()
     frame:SetScript("OnUpdate", function(_, dt)
         elapsed = elapsed + dt
         if elapsed < POLL then return end
+        if elapsed > 1 and ns.Diag and ns.Diag.active then
+            ns.Diag.note(("poll gap %.1f s"):format(elapsed))
+        end
         elapsed = 0
         local now = GetTime()
         if ns.db.enabled and zoneAllowed then Sample(now) end

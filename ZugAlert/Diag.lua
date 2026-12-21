@@ -6,8 +6,9 @@ local L = ns.L
 local Diag = { active = false }
 ns.Diag = Diag
 
-local MAX_LINES = 3000
-local DURATION = 300
+local MAX_LINES = 6000
+local DEFAULT_MINUTES = 5
+local MAX_MINUTES = 30
 local last = {}
 
 local function show(v)
@@ -21,8 +22,28 @@ local function log(line)
     t[#t + 1] = date("%H:%M:%S") .. (InCombatLockdown() and " [C] " or " [-] ") .. line
 end
 
-function Diag.sample(item, usable, noPower, glow)
-    local sig = show(usable) .. "/" .. show(noPower) .. "/" .. show(glow)
+-- A value the game hid reads as nil to the addon; the log says which it was.
+local function seen(v, secret)
+    if secret then return "HIDDEN" end
+    return show(v)
+end
+
+function Diag.note(text)
+    log(text)
+end
+
+-- What the alert frame looks like right after the tracker asked for it.
+function Diag.shown(item, on)
+    if not on then
+        log("alert hide")
+        return
+    end
+    local visible, alpha = ns.Alert.State()
+    log(("alert show %s visible=%s alpha=%s"):format(item.entry.name, show(visible), show(alpha)))
+end
+
+function Diag.sample(item, usable, noPower, glow, secretUsable, secretNoPower, secretGlow)
+    local sig = seen(usable, secretUsable) .. "/" .. seen(noPower, secretNoPower) .. "/" .. seen(glow, secretGlow)
     if last[item.id] ~= sig then
         last[item.id] = sig
         log(("sample %s (%d) usable/noPower/glow = %s"):format(item.entry.name, item.id, sig))
@@ -62,9 +83,34 @@ local function VoiceCheck()
     return (#files + #ns.Voices.neutral) * 0.6
 end
 
-function Diag.run()
+-- Keys and surroundings, to see what the player did around a missed alert.
+local watcher
+local function Watch()
+    if watcher then return end
+    watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("MODIFIER_STATE_CHANGED")
+    watcher:RegisterEvent("PLAYER_ENTERING_WORLD")
+    watcher:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+    watcher:SetScript("OnEvent", function(_, event, key, down)
+        if not Diag.active then return end
+        if event == "MODIFIER_STATE_CHANGED" then
+            log(("key %s %s"):format(show(ns.plain(key)), ns.plain(down) == 1 and "down" or "up"))
+        else
+            local _, instanceType = IsInInstance()
+            log(("zone type=%s"):format(show(ns.plain(instanceType))))
+        end
+    end)
+end
+
+local runToken = 0
+function Diag.run(minutes)
+    minutes = math.max(1, math.min(MAX_MINUTES, minutes or DEFAULT_MINUTES))
+    local DURATION = minutes * 60
+    runToken = runToken + 1
+    local token = runToken
     ZugAlertDB.diag = {}
     last = {}
+    Watch()
     local version, build, _, toc = GetBuildInfo()
     log(("build %s %s toc %s"):format(show(version), show(build), show(toc)))
     log(("player class=%s race=%s sex=%s level=%s locale=%s"):format(
@@ -73,6 +119,11 @@ function Diag.run()
         ns.db.look, ns.db.animation, show(ns.db.duration), show(ns.db.combatOnly),
         show(ns.db.warnNoPower), ns.db.sound.kind .. (ns.db.sound.id and (":" .. ns.db.sound.id) or "")))
 
+    do
+        local _, instanceType = IsInInstance()
+        log(("zone type=%s zones: world=%s dungeon=%s raid=%s pvp=%s"):format(show(ns.plain(instanceType)),
+            show(ns.db.zones.world), show(ns.db.zones.dungeon), show(ns.db.zones.raid), show(ns.db.zones.pvp)))
+    end
     for _, entry in ipairs(ns.db.skills) do
         local id = ns.Tracker.resolve(entry, ns.Tracker.api)
         log(("skill %s base=%s resolved=%s on=%s"):format(entry.name, show(entry.id), show(id), show(entry.on)))
@@ -84,10 +135,10 @@ function Diag.run()
     local wait = VoiceCheck()
     Diag.active = true
     C_Timer.After(DURATION, function()
-        if Diag.active then
+        if Diag.active and token == runToken then
             Diag.active = false
             log("diag window closed")
         end
     end)
-    ns.Print((L["playing every voice (%d s), then recording for 5 minutes. Fight a few mobs, then /reload."]):format(math.ceil(wait)))
+    ns.Print((L["playing every voice (%d s), then recording for %d minutes. Fight, then /reload."]):format(math.ceil(wait), minutes))
 end
