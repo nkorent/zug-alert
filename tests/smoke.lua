@@ -11,6 +11,7 @@ return function(t, plain)
     local lastFont
     local now, inCombat = 100, false
     local instanceType, inRaid, inGroup = "none", false, false
+    local altDown = false
     local usable = {}          -- spell id -> boolean
     local KNOWN = { Execute = 20662, Overpower = 11584, Revenge = 11601, ["Victory Rush"] = 402927 }
     local NAMES = { [5308] = "Execute", [7384] = "Overpower", [6572] = "Revenge", [402927] = "Victory Rush",
@@ -87,6 +88,8 @@ return function(t, plain)
         GetBuildInfo = function() return "1.60.1", "71346", "Dec 7 2026", 16001 end,
         GetLocale = function() return "enUS" end,
         IsInInstance = function() return instanceType ~= "none", instanceType end,
+        IsAltKeyDown = function() return altDown end,
+        IsModifiedClick = function(action) return action == "SELFCAST" and altDown end,
         IsInRaid = function() return inRaid end,
         IsInGroup = function() return inGroup or inRaid end,
         PlaySound = function(id) played[#played + 1] = id return true end,
@@ -204,6 +207,30 @@ return function(t, plain)
         inCombat = false
         fire("PLAYER_REGEN_ENABLED")
         tick(0.2)
+    end)
+
+    step("holding the self-cast key does not fire alerts", function()
+        -- With ALT held the game judges Execute against the player, not the target.
+        inCombat = true
+        fire("PLAYER_REGEN_DISABLED")
+        tick(3)
+        played = {}
+        for _ = 1, 3 do
+            altDown = true
+            usable[20662] = true
+            tick(0.3)
+            altDown = false
+            usable[20662] = false
+            tick(0.3)
+        end
+        t.eq(#played, 0, "no shout from what the game reports while ALT is held")
+        usable[20662] = true
+        tick(0.3)
+        t.eq(#played, 1, "still shouts when it is really usable")
+        usable[20662] = false
+        inCombat = false
+        fire("PLAYER_REGEN_ENABLED")
+        tick(3)
     end)
 
     step("zones and group sound rules", function()

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2-alpha2 — 2026-12-22
+
+- Fixed: pressing ALT (the self-cast key) fired alerts, most visibly Execute after a PvP fight
+  when your own health was low. Nothing is checked while that key is held.
+- `/zug diag` also records whether the alert is visible half a second after it appears.
+
 ## 1.1.2-alpha1 — 2026-12-21
 
 - `/zug diag` records more, to track down alerts that do not fire in PvP: values the game hides,

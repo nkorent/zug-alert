@@ -132,6 +132,19 @@ local function ReadSurroundings()
     end
 end
 
+-- While the self-cast or focus-cast key is held (ALT by default) the game
+-- answers "is it usable" for that other unit instead of the target: Execute
+-- reads as usable when the player is the one at low health. Seen in a recorded
+-- battleground fight, where every ALT press fired an alert. Nothing is sampled
+-- while such a key is down.
+local function CastModifierDown()
+    if IsModifiedClick then
+        if ns.plain(IsModifiedClick("SELFCAST")) or ns.plain(IsModifiedClick("FOCUSCAST")) then return true end
+    end
+    if IsAltKeyDown and ns.plain(IsAltKeyDown()) then return true end
+    return false
+end
+
 local function Sample(now)
     local overlay = C_SpellActivationOverlay and C_SpellActivationOverlay.IsSpellOverlayed
     local diag = ns.Diag and ns.Diag.active
@@ -220,7 +233,7 @@ function Tracker.start()
         end
         elapsed = 0
         local now = GetTime()
-        if ns.db.enabled and zoneAllowed then Sample(now) end
+        if ns.db.enabled and zoneAllowed and not CastModifierDown() then Sample(now) end
         Display(now)
     end)
 

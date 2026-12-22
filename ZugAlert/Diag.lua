@@ -40,6 +40,12 @@ function Diag.shown(item, on)
     end
     local visible, alpha = ns.Alert.State()
     log(("alert show %s visible=%s alpha=%s"):format(item.entry.name, show(visible), show(alpha)))
+    -- The slam and fade start from alpha 0, so look again once they have run.
+    C_Timer.After(0.5, function()
+        if not Diag.active then return end
+        local v, a = ns.Alert.State()
+        log(("alert after 0.5 s visible=%s alpha=%s"):format(show(v), show(a)))
+    end)
 end
 
 function Diag.sample(item, usable, noPower, glow, secretUsable, secretNoPower, secretGlow)
