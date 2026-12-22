@@ -119,6 +119,8 @@ function Diag.run(minutes)
     Watch()
     local version, build, _, toc = GetBuildInfo()
     log(("build %s %s toc %s"):format(show(version), show(build), show(toc)))
+    local meta = C_AddOns and C_AddOns.GetAddOnMetadata
+    log("addon version " .. show(meta and ns.plain(meta(ADDON, "Version"))))
     log(("player class=%s race=%s sex=%s level=%s locale=%s"):format(
         ns.class, ns.race, show(ns.sex), show(ns.plain(UnitLevel("player"))), GetLocale()))
     log(("settings look=%s animation=%s duration=%s combatOnly=%s warnNoPower=%s sound=%s"):format(
